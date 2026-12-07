@@ -3,19 +3,40 @@
 # Loads environment variables from backend/.env
 
 import os
+import warnings
 from dotenv import load_dotenv
 
-load_dotenv()
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+load_dotenv(os.path.join(BASE_DIR, ".env"))
 
-# Database Config
-DB_HOST: str = os.getenv("DB_HOST", "localhost")
-DB_PORT: int = int(os.getenv("DB_PORT", "3306"))
-DB_NAME: str = os.getenv("DB_NAME", "yojsetu_db")
-DB_USER: str = os.getenv("DB_USER", "root")
-DB_PASSWORD: str = os.getenv("DB_PASSWORD", "")
+# PostgreSQL / Supabase Connection Config
+# Required: PostgreSQL connection URI via DATABASE_URL
+DATABASE_URL: str = os.getenv("DATABASE_URL", "").strip()
+DB_POOL_MIN_SIZE: int = int(os.getenv("DB_POOL_MIN_SIZE", "1"))
+DB_POOL_MAX_SIZE: int = int(os.getenv("DB_POOL_MAX_SIZE", "10"))
+DB_CONNECT_TIMEOUT: int = int(os.getenv("DB_CONNECT_TIMEOUT", "10"))
+DB_SSL_MODE: str = os.getenv("DB_SSL_MODE", "require").strip()
+
+# CORS Config
+CORS_ALLOWED_ORIGINS: list[str] = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
+    ).split(",")
+    if origin.strip()
+]
 
 # JWT Config
-JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "yojsetu_super_secret_jwt_key_2026_dev")
+JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "").strip()
+if not JWT_SECRET_KEY:
+    import secrets as _secrets
+    JWT_SECRET_KEY = _secrets.token_hex(32)
+    warnings.warn(
+        "JWT_SECRET_KEY is not set in backend/.env — using an ephemeral key for this process. "
+        "Set JWT_SECRET_KEY in backend/.env to keep sessions valid across restarts.",
+        stacklevel=1,
+    )
 JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
 
@@ -24,6 +45,7 @@ OTP_DEV_MODE: bool = os.getenv("OTP_DEV_MODE", "true").lower() in ("true", "1", 
 OTP_EXPIRY_SECONDS: int = int(os.getenv("OTP_EXPIRY_SECONDS", "300"))
 OTP_RESEND_COOLDOWN_SECONDS: int = int(os.getenv("OTP_RESEND_COOLDOWN_SECONDS", "60"))
 OTP_MAX_ATTEMPTS: int = int(os.getenv("OTP_MAX_ATTEMPTS", "5"))
+OTP_HASH_SALT: str = os.getenv("OTP_HASH_SALT", "yojsetu_otp_salt_dev")
 
 # SMS Config
 SMS_PROVIDER: str = os.getenv("SMS_PROVIDER", "development")

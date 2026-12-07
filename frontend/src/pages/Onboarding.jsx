@@ -103,7 +103,7 @@ export default function Onboarding() {
   const logoSrc = theme === 'dark' ? '/yojsetu-logo-dark.png' : '/yojsetu-logo-light.png';
   const navigate = useNavigate();
   const { user, markOnboardingComplete } = useAuth();
-  const { profile, saveProgress, onboardingStep } = useProfile();
+  const { profile, saveProgress, onboardingStep, profileError, refreshProfile } = useProfile();
   const { setLanguage, t } = useLanguage();
   const isOnboardingComplete = Boolean(user?.onboardingComplete || user?.onboarding_complete);
 
@@ -295,6 +295,21 @@ export default function Onboarding() {
 
       {/* ─── MAIN CONTENT ────────────────────────────────────────────────────── */}
       <main className="flex-1 max-w-2xl mx-auto w-full px-6 py-10">
+        {profileError && (
+          <div
+            role="alert"
+            className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-center justify-between gap-3"
+          >
+            <span>{profileError}</span>
+            <button
+              type="button"
+              onClick={() => refreshProfile()}
+              className="font-semibold underline cursor-pointer flex-shrink-0"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {saveFeedback && (
           <div
             role={saveFeedback.type === 'error' ? 'alert' : 'status'}

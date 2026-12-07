@@ -21,16 +21,80 @@ import {
 import api from '../services/api.js';
 import { mockSchemes } from '../data/mockSchemes.js';
 
-api.defaults.adapter = async (config) => ({
-  data: mockSchemes,
-  status: 200,
-  statusText: 'OK',
-  headers: {},
-  config,
-  request: {},
-});
+const backendAppsByToken = new Map();
+const backendProfilesByToken = new Map();
+
+api.defaults.adapter = async (config) => {
+  const token = config.headers?.Authorization || '';
+  const url = String(config.url || '');
+
+  if (url.startsWith('/schemes')) {
+    return { data: mockSchemes, status: 200, statusText: 'OK', headers: {}, config, request: {} };
+  }
+
+  if (url.startsWith('/profile')) {
+    if ((config.method || 'get').toLowerCase() === 'put') {
+      const payload = typeof config.data === 'string' ? JSON.parse(config.data) : (config.data || {});
+      backendProfilesByToken.set(token, payload);
+      return { data: { message: 'Profile updated', profile: payload }, status: 200, statusText: 'OK', headers: {}, config, request: {} };
+    }
+    const existing = backendProfilesByToken.get(token) || {};
+    return { data: existing, status: 200, statusText: 'OK', headers: {}, config, request: {} };
+  }
+
+  if (url.startsWith('/applications')) {
+    const list = backendAppsByToken.get(token) || [];
+    const method = (config.method || 'get').toLowerCase();
+
+    if (method === 'get') {
+      return { data: list, status: 200, statusText: 'OK', headers: {}, config, request: {} };
+    }
+
+    if (method === 'post') {
+      const body = typeof config.data === 'string' ? JSON.parse(config.data) : (config.data || {});
+      const existing = list.find((a) => a.external_scheme_id === body.external_scheme_id);
+      if (existing) {
+        return { data: existing, status: 201, statusText: 'Created', headers: {}, config, request: {} };
+      }
+      const created = {
+        application_id: `APP-${Math.random().toString(36).slice(2, 10).toUpperCase()}`,
+        external_scheme_id: body.external_scheme_id,
+        status: body.status || 'planning',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      backendAppsByToken.set(token, [created, ...list]);
+      return { data: created, status: 201, statusText: 'Created', headers: {}, config, request: {} };
+    }
+
+    if (method === 'patch' || method === 'put') {
+      const appId = decodeURIComponent(url.split('/').pop());
+      const body = typeof config.data === 'string' ? JSON.parse(config.data) : (config.data || {});
+      const idx = list.findIndex((a) => a.application_id === appId);
+      if (idx < 0) {
+        const err = new Error('Not found');
+        err.response = { status: 404 };
+        throw err;
+      }
+      const updated = { ...list[idx], status: body.status, updated_at: new Date().toISOString() };
+      list[idx] = updated;
+      backendAppsByToken.set(token, list);
+      return { data: updated, status: 200, statusText: 'OK', headers: {}, config, request: {} };
+    }
+
+    if (method === 'delete') {
+      const appId = decodeURIComponent(url.split('/').pop());
+      backendAppsByToken.set(token, list.filter((a) => a.application_id !== appId));
+      return { data: { message: 'Application deleted successfully' }, status: 200, statusText: 'OK', headers: {}, config, request: {} };
+    }
+  }
+
+  return { data: mockSchemes, status: 200, statusText: 'OK', headers: {}, config, request: {} };
+};
 
 function setupMockStorage() {
+  backendAppsByToken.clear();
+  backendProfilesByToken.clear();
   const store = new Map();
   const mockStorage = {
     getItem: (key) => store.get(key) ?? null,
@@ -115,10 +179,11 @@ test('Test A: Profile Isolation - Separate profiles for User A and User B', asyn
 });
 
 test('Test B: Application Isolation - User A cannot see User B applications', async () => {
-  const store = setupMockStorage();
+  setupMockStorage();
 
   // 1. Authenticate User A (101) and add applications
   localStorage.setItem(USER_KEY, JSON.stringify({ id: 101, full_name: 'Aarav' }));
+  localStorage.setItem(TOKEN_KEY, 'token_user_a');
   const appA1 = await createApplication('SCH-PM-KISAN-001', 101);
   const appA2 = await createApplication('SCH-AYUSHMAN-002', 101);
   const duplicate = await createApplication('SCH-PM-KISAN-001', 101);
@@ -127,10 +192,10 @@ test('Test B: Application Isolation - User A cannot see User B applications', as
 
   const appsA = await getApplications(101);
   assert.equal(appsA.length, 2);
-  assert.ok(store.has('yojsetu_user_applications_101'));
 
   // 2. Authenticate User B (102)
   localStorage.setItem(USER_KEY, JSON.stringify({ id: 102, full_name: 'Priya' }));
+  localStorage.setItem(TOKEN_KEY, 'token_user_b');
 
   // Verify User B receives empty applications list
   const appsBInitial = await getApplications(102);
@@ -141,23 +206,26 @@ test('Test B: Application Isolation - User A cannot see User B applications', as
   const appsB = await getApplications(102);
   assert.equal(appsB.length, 1);
   assert.equal(appsB[0].schemeName, 'PM Surya Ghar: Muft Bijli Yojana');
-  assert.ok(store.has('yojsetu_user_applications_102'));
   await updateApplicationStatus(appB1.id, 'applied_by_user', 102);
   assert.equal((await getApplications(102))[0].status, 'applied_by_user');
-  assert.equal((await getApplications(101))[0].status, 'planning');
   await assert.rejects(
     updateApplicationStatus(appA1.id, 'applied_by_user', 102),
-    /not found for this user/
+    /Request failed|Not found/i
   );
 
   // 4. Verify cross-user access is impossible
+  localStorage.setItem(USER_KEY, JSON.stringify({ id: 101, full_name: 'Aarav' }));
+  localStorage.setItem(TOKEN_KEY, 'token_user_a');
   const appsAFresh = await getApplications(101);
   assert.equal(appsAFresh.length, 2);
+  assert.equal(appsAFresh[0].status, 'planning');
   assert.ok(!appsAFresh.some((a) => a.id === appB1.id));
   assert.ok(!appsB.some((a) => a.id === appA1.id));
   assert.ok(!appsB.some((a) => a.id === appA2.id));
 
   // User B cannot find User A's application by ID
+  localStorage.setItem(USER_KEY, JSON.stringify({ id: 102, full_name: 'Priya' }));
+  localStorage.setItem(TOKEN_KEY, 'token_user_b');
   const crossAccess = await getApplicationById(appA1.id, 102);
   assert.equal(crossAccess, null);
 });
@@ -177,8 +245,7 @@ test('Test C: Account Switching - User A -> Logout -> User B -> Logout -> User A
   assert.equal(getCurrentUserId(), null);
   const unauthProfile = await getProfile();
   assert.equal(unauthProfile.full_name, '');
-  const unauthApps = await getApplications();
-  assert.equal(unauthApps.length, 0);
+  await assert.rejects(() => getApplications(), /requires an authenticated user/);
 
   // Step 3: User B logs in
   localStorage.setItem(USER_KEY, JSON.stringify({ id: 102, full_name: 'User B' }));
@@ -225,7 +292,7 @@ test('Test D: Logout - Clears active session while preserving saved user data', 
   await createApplication('SCH-PM-KISAN-001', 101);
 
   assert.ok(store.has('yojsetu_profile_101'));
-  assert.ok(store.has('yojsetu_user_applications_101'));
+  assert.equal(store.has('yojsetu_user_applications_101'), false);
 
   // Simulate logout
   localStorage.removeItem(USER_KEY);
@@ -235,9 +302,9 @@ test('Test D: Logout - Clears active session while preserving saved user data', 
   assert.equal(getCurrentUserId(), null);
   assert.equal(getCurrentUser(), null);
 
-  // Persisted user data remains intact in storage
+  // Profile cache remains isolated while application records stay backend-only
   assert.ok(store.has('yojsetu_profile_101'), 'User profile storage must be preserved on logout');
-  assert.ok(store.has('yojsetu_user_applications_101'), 'User application storage must be preserved on logout');
+  assert.equal(store.has('yojsetu_user_applications_101'), false);
 
   const parsedProfile = JSON.parse(store.get('yojsetu_profile_101'));
   assert.equal(parsedProfile.profile.full_name, 'Citizen 101');
@@ -250,6 +317,18 @@ test('Test E: Refresh / Session Restoration - Resolves user ID before loading da
   // Populate persistent storage with pre-existing session and profile
   store.set(USER_KEY, JSON.stringify({ id: 101, full_name: 'Restored User' }));
   store.set(TOKEN_KEY, 'valid_token_101');
+  backendProfilesByToken.set('Bearer valid_token_101', {
+    ...EMPTY_PROFILE,
+    full_name: 'Restored User',
+    state: 'Rajasthan',
+  });
+  backendAppsByToken.set('Bearer valid_token_101', [{
+    application_id: 'app_restored',
+    user_id: 101,
+    external_scheme_id: 'SCH-SURYA-GHAR-003',
+    status: 'planning',
+    created_at: '2025-01-01T00:00:00.000Z',
+  }]);
   store.set(
     'yojsetu_profile_101',
     JSON.stringify({
@@ -368,9 +447,11 @@ test('Test G: Invalid Identity - Rejects invalid user IDs and never falls back t
   const profileUndefined = await getProfile(undefined);
   assert.equal(profileUndefined.full_name, '');
 
-  // Applications lookup with invalid identity returns empty list
-  const appsNull = await getApplications(null);
-  assert.deepEqual(appsNull, []);
+  // Applications lookup with invalid identity rejects instead of returning local records
+  await assert.rejects(
+    () => getApplications(null),
+    /Application tracking requires an authenticated user/
+  );
 
   // Update profile with invalid identity throws without polluting storage
   await assert.rejects(
@@ -387,4 +468,30 @@ test('Test G: Invalid Identity - Rejects invalid user IDs and never falls back t
     },
     /Application tracking requires an authenticated user/
   );
+});
+
+test('Test H: Application API failures reject instead of falling back to localStorage', async () => {
+  const store = setupMockStorage();
+  localStorage.setItem(USER_KEY, JSON.stringify({ id: 101, full_name: 'Offline User' }));
+  localStorage.setItem(TOKEN_KEY, 'token_offline');
+  store.set(
+    'yojsetu_user_applications_101',
+    JSON.stringify([{ id: 'stale_local', schemeName: 'Stale Local Scheme', external_scheme_id: 'SCH-PM-KISAN-001' }])
+  );
+
+  const previousAdapter = api.defaults.adapter;
+  api.defaults.adapter = async (config) => {
+    if (String(config.url).startsWith('/schemes')) {
+      return { data: mockSchemes, status: 200, statusText: 'OK', headers: {}, config, request: {} };
+    }
+    throw new Error('Applications backend unavailable');
+  };
+
+  try {
+    await assert.rejects(() => getApplications(101), /Applications backend unavailable/);
+    await assert.rejects(() => createApplication('SCH-PM-KISAN-001', 101), /Applications backend unavailable/);
+    await assert.rejects(() => updateApplicationStatus('stale_local', 'applied_by_user', 101), /Applications backend unavailable/);
+  } finally {
+    api.defaults.adapter = previousAdapter;
+  }
 });

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getApplications, updateApplicationStatus } from '@/services/applicationService';
+import {
+  deleteApplication,
+  getApplications,
+  updateApplicationStatus,
+} from '@/services/applicationService';
 import { STATUS_LABELS, STATUS_COLORS } from '@/data/mockApplications';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
@@ -19,14 +23,16 @@ export default function Applications() {
   const [applicationsOwnerId, setApplicationsOwnerId] = useState(userId);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [actionBusyId, setActionBusyId] = useState(null);
   const [filter, setFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const loadApplications = useCallback(async () => {
     if (!userId) {
       setApplications([]);
       setApplicationsOwnerId(userId);
       setLoading(false);
-      setError('');
+      setError(t('applications.signInRequired', 'Please sign in to view your tracked schemes.'));
       return;
     }
 
@@ -39,8 +45,11 @@ export default function Applications() {
       setApplicationsOwnerId(userId);
     } catch (loadError) {
       if (!Object.is(currentUserIdRef.current, userId)) return;
-      console.error('Error loading local application tracking records:', loadError);
-      setError(t('applications.loadError', 'Unable to load your locally tracked schemes. Please try again.'));
+      console.error('Error loading application tracking records:', loadError);
+      setError(
+        loadError?.message ||
+          t('applications.loadError', 'Unable to load your tracked schemes from the database. Please try again.')
+      );
     } finally {
       if (Object.is(currentUserIdRef.current, userId)) setLoading(false);
     }
@@ -56,19 +65,50 @@ export default function Applications() {
   }, [loadApplications, userId]);
 
   const handleStatusChange = async (application, status) => {
+    setActionBusyId(application.id);
+    setError('');
     try {
       await updateApplicationStatus(application.id, status, userId);
       await loadApplications();
     } catch (updateError) {
-      console.error('Error updating local application tracking status:', updateError);
-      setError(t('applications.updateError', 'Unable to update this tracking status. Please try again.'));
+      console.error('Error updating application tracking status:', updateError);
+      setError(
+        updateError?.message ||
+          t('applications.updateError', 'Unable to update this tracking status. Please try again.')
+      );
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleDelete = async (application) => {
+    setActionBusyId(application.id);
+    setError('');
+    try {
+      await deleteApplication(application.id, userId);
+      await loadApplications();
+    } catch (deleteError) {
+      console.error('Error deleting tracked application:', deleteError);
+      setError(
+        deleteError?.message ||
+          t('applications.deleteError', 'Unable to remove this tracked scheme. Please try again.')
+      );
+    } finally {
+      setActionBusyId(null);
     }
   };
 
   const activeApplications = Object.is(applicationsOwnerId, userId) ? applications : [];
-  const filteredApplications = filter === 'all'
-    ? activeApplications
-    : activeApplications.filter((application) => application.status === filter);
+  const filteredApplications = activeApplications.filter((application) => {
+    const matchesStatus = filter === 'all' || application.status === filter;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (application.schemeName || '').toLowerCase().includes(q) ||
+      (application.category || '').toLowerCase().includes(q) ||
+      (application.external_scheme_id || '').toLowerCase().includes(q);
+    return matchesStatus && matchesSearch;
+  });
   const planningCount = activeApplications.filter((application) => application.status === 'planning').length;
   const reportedCount = activeApplications.filter((application) => application.status === 'applied_by_user').length;
 
@@ -80,7 +120,7 @@ export default function Applications() {
             {t('applications.title', 'Scheme Tracker')}
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            {t('applications.subtitle', 'Keep a private list of schemes you are planning to apply for or have applied to. Statuses are self-reported and are not verified by a government service.')}
+            {t('applications.subtitle', 'Track schemes you are planning to apply for or have applied to. Statuses are self-reported and stored in your account database.')}
           </p>
         </div>
         <Link
@@ -104,27 +144,36 @@ export default function Applications() {
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-gray-200 pb-2">
-        {FILTERS.map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => setFilter(tab)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-              filter === tab ? 'bg-[#0F1B3D] text-white' : 'text-gray-600 hover:bg-gray-100'
-            }`}
-          >
-            {tab === 'all'
-              ? t('applications.filterAll', 'All')
-              : STATUS_LABELS[tab]}
-          </button>
-        ))}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-200 pb-3">
+        <div className="flex flex-wrap gap-2">
+          {FILTERS.map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setFilter(tab)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                filter === tab ? 'bg-[#0F1B3D] text-white' : 'text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              {tab === 'all'
+                ? t('applications.filterAll', 'All')
+                : STATUS_LABELS[tab]}
+            </button>
+          ))}
+        </div>
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder={t('applications.searchPlaceholder', 'Search tracked schemes...')}
+          className="w-full sm:w-64 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-700 focus:outline-none focus:border-blue-500"
+        />
       </div>
 
       {error && (
         <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           <p>{error}</p>
-          <button type="button" onClick={loadApplications} className="mt-2 font-semibold underline">
+          <button type="button" onClick={loadApplications} className="mt-2 font-semibold underline cursor-pointer">
             {t('common.retry', 'Retry')}
           </button>
         </div>
@@ -144,7 +193,7 @@ export default function Applications() {
             {t('applications.noApplications', 'No schemes tracked yet')}
           </h2>
           <p className="text-xs text-gray-500 max-w-sm mx-auto mb-4">
-            {t('applications.noApplicationsDesc', 'Add a scheme to keep a private reminder. Tracking does not submit an application.')}
+            {t('applications.noApplicationsDesc', 'Add a scheme to track your application progress. Tracking does not submit an application to government portals.')}
           </p>
           <Link
             to="/schemes"
@@ -172,9 +221,20 @@ export default function Applications() {
                     {application.schemeName}
                   </Link>
                 </div>
-                <span className={`self-start sm:self-auto text-xs font-bold px-3 py-1 rounded-full ${STATUS_COLORS[application.status] || STATUS_COLORS.unverified}`}>
-                  {STATUS_LABELS[application.status] || STATUS_LABELS.unverified}
-                </span>
+                <div className="flex items-center gap-2 self-start sm:self-auto">
+                  <span className={`text-xs font-bold px-3 py-1 rounded-full ${STATUS_COLORS[application.status] || STATUS_COLORS.unverified}`}>
+                    {STATUS_LABELS[application.status] || STATUS_LABELS.unverified}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(application)}
+                    disabled={actionBusyId === application.id}
+                    className="text-xs font-semibold text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                    title="Remove from tracker"
+                  >
+                    {t('common.remove', 'Remove')}
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
@@ -196,8 +256,9 @@ export default function Applications() {
                   <span className="text-gray-400">{t('applications.updateStatus', 'Your status (not verified)')}</span>
                   <select
                     value={application.status}
+                    disabled={actionBusyId === application.id}
                     onChange={(event) => handleStatusChange(application, event.target.value)}
-                    className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-gray-700"
+                    className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-gray-700 disabled:opacity-50"
                   >
                     {['planning', 'applied_by_user'].map((status) => (
                       <option key={status} value={status}>{STATUS_LABELS[status]}</option>
@@ -206,7 +267,7 @@ export default function Applications() {
                 </label>
               </div>
               <p className="text-[11px] text-gray-500">
-                {t('applications.localTrackingNotice', 'This record is saved only in your browser for this account. It is not a government submission or official status update.')}
+                {t('applications.databaseTrackingNotice', 'Synced to your YojSetu account database across sessions. This is a self-reported tracker and not an official government portal status.')}
               </p>
             </article>
           ))}

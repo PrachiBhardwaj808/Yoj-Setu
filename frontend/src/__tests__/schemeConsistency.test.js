@@ -149,7 +149,7 @@ test('F: Application references resolve to the correct canonical schemes', () =>
   assert.equal(findSchemeForApplication({ schemeName: 'Unknown' }, mockSchemes), null);
 });
 
-test('G: API outages use the matching fallback identity, never an unrelated numeric ID', async () => {
+test('G: API outages reject with an error instead of returning mock schemes', async () => {
   await withAdapter(async (config) => response(config, []), async () => {
     assert.deepEqual(await getAllSchemes(), [], 'A valid empty API catalogue must not be replaced with mocks');
   });
@@ -157,13 +157,9 @@ test('G: API outages use the matching fallback identity, never an unrelated nume
   await withAdapter(async (config) => {
     throw new Error(`offline: ${config.url}`);
   }, async () => {
-    const catalogue = await getAllSchemes();
-    assert.deepEqual(catalogue.map(getSchemeRouteId), expectedSchemes.map(([id]) => id));
-
-    const fallback = await getSchemeById('SCH-SURYA-GHAR-003');
-    assert.equal(fallback.name, 'PM Surya Ghar: Muft Bijli Yojana');
-    assert.equal(await getSchemeById('pm-surya-ghar'), undefined);
-    assert.equal(await getSchemeById('3'), undefined);
+    await assert.rejects(() => getAllSchemes(), /offline:/);
+    await assert.rejects(() => getSchemeById('SCH-SURYA-GHAR-003'), /offline:/);
+    await assert.rejects(() => getSchemeById('3'), /offline:/);
   });
 });
 

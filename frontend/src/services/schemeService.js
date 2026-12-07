@@ -1,5 +1,4 @@
 import api from './api.js';
-import { mockSchemes } from '../data/mockSchemes.js';
 import {
   findSchemeByReference,
   normalizeScheme,
@@ -7,13 +6,7 @@ import {
 } from '../utils/schemeUtils.js';
 
 export const getAllSchemes = async (params = {}) => {
-  let response;
-  try {
-    response = await api.get('/schemes', { params });
-  } catch (err) {
-    console.warn('Backend schemes endpoint unavailable, using local cache:', err);
-    return mockSchemes;
-  }
+  const response = await api.get('/schemes', { params });
 
   if (!Array.isArray(response.data)) {
     throw new Error('Backend schemes endpoint returned an invalid catalogue.');
@@ -28,14 +21,11 @@ export const getSchemeById = async (id) => {
   if (/^\d+$/.test(requestedId)) {
     try {
       const response = await api.get(`/schemes/${requestedId}`);
-      if (response.data) return normalizeScheme(response.data);
+      return response.data ? normalizeScheme(response.data) : undefined;
     } catch (err) {
       if (err.response?.status === 404) return undefined;
-      console.warn(`Backend scheme ${requestedId} endpoint unavailable, checking exact catalogue match:`, err);
+      throw err;
     }
-
-    const catalogue = await getAllSchemes();
-    return findSchemeByReference(requestedId, catalogue) || undefined;
   }
 
   const catalogue = await getAllSchemes();
@@ -45,10 +35,10 @@ export const getSchemeById = async (id) => {
   if (/^\d+$/.test(String(matchedScheme.id)) && matchedScheme.external_scheme_id) {
     try {
       const response = await api.get(`/schemes/${matchedScheme.id}`);
-      if (response.data) return normalizeScheme(response.data);
+      return response.data ? normalizeScheme(response.data) : undefined;
     } catch (err) {
       if (err.response?.status === 404) return undefined;
-      console.warn(`Backend scheme ${matchedScheme.id} endpoint unavailable, using exact catalogue match:`, err);
+      throw err;
     }
   }
 
@@ -56,18 +46,14 @@ export const getSchemeById = async (id) => {
 };
 
 export const getSchemeRecommendations = async (userProfile, userDocuments = [], category = null) => {
-  try {
-    const res = await api.post('/schemes/recommend', {
-      user_profile: userProfile,
-      user_documents: userDocuments,
-      category: category,
-      limit: 20
-    });
-    if (res.data && res.data.recommendations) {
-      return res.data;
-    }
-  } catch (err) {
-    console.warn('Backend recommendation endpoint failed, generating local engine fallback:', err);
+  const res = await api.post('/schemes/recommend', {
+    user_profile: userProfile,
+    user_documents: userDocuments,
+    category: category,
+    limit: 20,
+  });
+  if (res?.data && Array.isArray(res.data.recommendations)) {
+    return res.data;
   }
-  return null;
+  throw new Error('Backend recommendation endpoint returned an invalid response.');
 };

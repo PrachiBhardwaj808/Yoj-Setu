@@ -1,11 +1,11 @@
 /**
- * Application tracking is a local, user-scoped record. It does not submit
- * applications to government portals or receive government status updates.
+ * Application tracking service backed exclusively by FastAPI `/applications` (Supabase PostgreSQL).
  */
+import api from './api.js';
 import { getAllSchemes } from './schemeService.js';
 import {
   APPLICATIONS_UPDATED_EVENT,
-  getApplicationsStorageKey,
+  TOKEN_KEY,
   getCurrentUserId,
   getStorage,
   isValidUserId,
@@ -16,46 +16,36 @@ export { APPLICATIONS_UPDATED_EVENT };
 
 export const TRACKING_STATUSES = Object.freeze(['planning', 'applied_by_user']);
 
-function activeUser(userId) {
-  const resolvedId = userId ?? getCurrentUserId();
-  if (!isValidUserId(resolvedId)) {
+function requireAuthenticatedUser(userId) {
+  const ownerId = userId ?? getCurrentUserId();
+  if (!isValidUserId(ownerId)) {
     throw new Error('Application tracking requires an authenticated user.');
   }
-  return resolvedId;
+  const storage = getStorage();
+  const token = storage?.getItem?.(TOKEN_KEY);
+  const currentUserId = getCurrentUserId();
+  const matchesCurrentSession = currentUserId === null || String(ownerId) === String(currentUserId);
+  if (!token || !matchesCurrentSession) {
+    throw new Error('Application tracking requires an authenticated user. Please sign in.');
+  }
+  return ownerId;
 }
 
-function readStoredApplications(userId) {
-  const storage = getStorage();
-  const key = getApplicationsStorageKey(userId);
-  if (!storage || !key) throw new Error('Application tracking storage is unavailable.');
-
-  const raw = storage.getItem(key);
-  if (!raw) return [];
-  const records = JSON.parse(raw);
-  if (!Array.isArray(records)) {
-    throw new Error(`Invalid application list stored for user ${userId}.`);
-  }
-
-  return records.filter((record) =>
-    record &&
-    typeof record === 'object' &&
-    (record.userId === undefined || String(record.userId) === String(userId))
-  );
-}
-
-function writeStoredApplications(records, userId) {
-  const storage = getStorage();
-  const key = getApplicationsStorageKey(userId);
-  if (!storage || !key) {
-    throw new Error('Application tracking storage is unavailable.');
-  }
-
-  storage.setItem(key, JSON.stringify(records));
+function notifyApplicationsUpdated(userId) {
   if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(APPLICATIONS_UPDATED_EVENT, {
-      detail: { userId },
-    }));
+    window.dispatchEvent(
+      new CustomEvent(APPLICATIONS_UPDATED_EVENT, {
+        detail: { userId },
+      })
+    );
   }
+}
+
+function extractApiError(err, fallbackMessage) {
+  const detail = err?.response?.data?.detail;
+  if (detail) return new Error(detail);
+  if (err instanceof Error && err.message) return err;
+  return new Error(fallbackMessage);
 }
 
 async function getCanonicalScheme(reference) {
@@ -70,112 +60,114 @@ async function getCanonicalScheme(reference) {
   return scheme;
 }
 
-export async function getApplications(userId) {
-  const ownerId = userId ?? getCurrentUserId();
-  if (!isValidUserId(ownerId)) return [];
-  const schemes = await getAllSchemes();
-  return readStoredApplications(ownerId)
-    .map((application) => {
-      const scheme = findSchemeByReference(
-        application.external_scheme_id || application.schemeId,
-        schemes
-      );
-      if (!scheme) return null;
+function normalizeApplicationRecord(application, ownerId, schemes) {
+  const scheme = findSchemeByReference(
+    application.external_scheme_id || application.schemeId,
+    schemes
+  );
+  const extId = application.external_scheme_id || application.schemeId || scheme?.external_scheme_id;
+  if (!extId && !scheme) return null;
 
-      return {
-        ...application,
-        userId: ownerId,
-        schemeId: scheme.external_scheme_id,
-        external_scheme_id: scheme.external_scheme_id,
-        schemeName: scheme.name,
-        category: scheme.category || 'General',
-        benefitAmount: scheme.benefitAmount || scheme.benefits || '',
-        status: TRACKING_STATUSES.includes(application.status) ? application.status : 'unverified',
-        trackingType: 'local',
-      };
-    })
-    .filter(Boolean);
+  const publicId = application.application_id || application.id;
+  return {
+    ...application,
+    id: publicId,
+    application_id: application.application_id || publicId,
+    userId: ownerId,
+    schemeId: extId,
+    external_scheme_id: extId,
+    schemeName: application.scheme_name || application.schemeName || scheme?.name || extId,
+    category: application.category || scheme?.category || 'General',
+    benefitAmount: application.benefits || application.benefitAmount || scheme?.benefitAmount || scheme?.benefits || '',
+    status: TRACKING_STATUSES.includes(application.status) ? application.status : 'unverified',
+    trackedAt: application.created_at || application.trackedAt || new Date().toISOString(),
+    updatedAt: application.updated_at || application.updatedAt || application.created_at || new Date().toISOString(),
+    trackingType: 'database',
+  };
+}
+
+export async function getApplications(userId, filters = {}) {
+  const ownerId = requireAuthenticatedUser(userId);
+  try {
+    const [schemes, response] = await Promise.all([
+      getAllSchemes(),
+      api.get('/applications', {
+        params: {
+          ...(filters.status && filters.status !== 'all' ? { status: filters.status } : {}),
+          ...(filters.search ? { search: filters.search } : {}),
+        },
+      }),
+    ]);
+
+    if (!Array.isArray(response?.data)) {
+      throw new Error('Backend applications endpoint returned an invalid response.');
+    }
+
+    return response.data
+      .map((app) => normalizeApplicationRecord(app, ownerId, schemes))
+      .filter(Boolean);
+  } catch (err) {
+    throw extractApiError(err, 'Unable to load your tracked applications from the server.');
+  }
 }
 
 export async function getApplicationById(id, userId) {
-  const ownerId = userId ?? getCurrentUserId();
-  if (!isValidUserId(ownerId)) return null;
-  const applications = await getApplications(ownerId);
+  const applications = await getApplications(userId);
   return applications.find((application) => String(application.id) === String(id)) ?? null;
 }
 
 export async function createApplication(schemeReference, userId) {
-  const ownerId = activeUser(userId);
+  const ownerId = requireAuthenticatedUser(userId);
   const scheme = await getCanonicalScheme(schemeReference);
-  const records = readStoredApplications(ownerId);
-  const existing = records.find((record) =>
-    record.external_scheme_id === scheme.external_scheme_id ||
-    record.schemeId === scheme.external_scheme_id
-  );
-  if (existing) {
-    return {
-      ...existing,
-      schemeId: scheme.external_scheme_id,
+
+  try {
+    const response = await api.post('/applications', {
       external_scheme_id: scheme.external_scheme_id,
-      schemeName: scheme.name,
-      category: scheme.category || 'General',
-      benefitAmount: scheme.benefitAmount || scheme.benefits || '',
-      status: TRACKING_STATUSES.includes(existing.status) ? existing.status : 'unverified',
-      trackingType: 'local',
-    };
+      scheme_id: typeof scheme.id === 'number' ? scheme.id : undefined,
+      status: 'planning',
+    });
+    const created = response?.data;
+    if (!created || typeof created !== 'object' || !created.application_id) {
+      throw new Error('Backend failed to persist application record.');
+    }
+
+    const normalized = normalizeApplicationRecord(created, ownerId, [scheme]);
+    notifyApplicationsUpdated(ownerId);
+    return normalized;
+  } catch (err) {
+    throw extractApiError(err, 'Unable to save this scheme to your tracked applications.');
   }
-
-  const now = new Date().toISOString();
-  const application = {
-    id: `local_${globalThis.crypto?.randomUUID?.() || `${Date.now()}_${Math.random().toString(36).slice(2)}`}`,
-    userId: ownerId,
-    schemeId: scheme.external_scheme_id,
-    external_scheme_id: scheme.external_scheme_id,
-    schemeName: scheme.name,
-    category: scheme.category || 'General',
-    benefitAmount: scheme.benefitAmount || scheme.benefits || '',
-    status: 'planning',
-    trackingType: 'local',
-    trackedAt: now,
-    updatedAt: now,
-  };
-
-  writeStoredApplications([application, ...records], ownerId);
-  return application;
 }
 
 export async function updateApplicationStatus(id, status, userId) {
-  const ownerId = activeUser(userId);
+  const ownerId = requireAuthenticatedUser(userId);
   if (!TRACKING_STATUSES.includes(status)) {
-    throw new Error(`Unsupported local tracking status "${status}".`);
+    throw new Error(`Unsupported tracking status "${status}".`);
   }
 
-  const records = readStoredApplications(ownerId);
-  const index = records.findIndex((record) => String(record.id) === String(id));
-  if (index < 0) {
-    throw new Error('The tracked application was not found for this user.');
-  }
+  try {
+    const response = await api.patch(`/applications/${encodeURIComponent(id)}`, { status });
+    const updatedRow = response?.data;
+    if (!updatedRow || typeof updatedRow !== 'object') {
+      throw new Error('Backend failed to update application status.');
+    }
 
-  const updated = {
-    ...records[index],
-    status,
-    updatedAt: new Date().toISOString(),
-  };
-  records[index] = updated;
-  writeStoredApplications(records, ownerId);
-  return updated;
+    const schemes = await getAllSchemes();
+    const updated = normalizeApplicationRecord(updatedRow, ownerId, schemes);
+    notifyApplicationsUpdated(ownerId);
+    return updated;
+  } catch (err) {
+    throw extractApiError(err, 'Unable to update application status on the server.');
+  }
 }
 
-export function clearUserApplications(userId) {
-  const ownerId = activeUser(userId);
-  const storage = getStorage();
-  const key = getApplicationsStorageKey(ownerId);
-  if (!storage || !key) throw new Error('Application tracking storage is unavailable.');
-
-  storage.removeItem(key);
-  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(APPLICATIONS_UPDATED_EVENT, {
-      detail: { userId: ownerId },
-    }));
+export async function deleteApplication(id, userId) {
+  const ownerId = requireAuthenticatedUser(userId);
+  try {
+    await api.delete(`/applications/${encodeURIComponent(id)}`);
+    notifyApplicationsUpdated(ownerId);
+    return true;
+  } catch (err) {
+    throw extractApiError(err, 'Unable to remove tracked application from the server.');
   }
 }

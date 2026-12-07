@@ -142,6 +142,41 @@ test('Save Later synchronizes the merged profile to the backend for the active u
   }
 });
 
+test('Authenticated profile load and save fail visibly instead of falling back to localStorage', async () => {
+  const records = installStorage();
+  records.set('yojsetu_token', 'test-token');
+  records.set(
+    getProfileStorageKey(101),
+    JSON.stringify({
+      profile: { ...EMPTY_PROFILE, full_name: 'Stale Cached Citizen', state: 'Bihar' },
+      step: 2,
+    })
+  );
+
+  const originalGet = api.get;
+  const originalPut = api.put;
+  api.get = async () => {
+    throw new Error('Backend offline');
+  };
+  api.put = async () => {
+    throw new Error('Backend save failed');
+  };
+
+  try {
+    await assert.rejects(() => getProfile(101), /Backend offline|Unable to load profile/);
+    await assert.rejects(
+      () => saveProfileProgress({ ...EMPTY_PROFILE, full_name: 'New Citizen', state: 'Kerala' }, 3, 101),
+      /Backend save failed/
+    );
+    const cached = JSON.parse(records.get(getProfileStorageKey(101)));
+    assert.equal(cached.profile.state, 'Bihar');
+    assert.equal(cached.step, 2);
+  } finally {
+    api.get = originalGet;
+    api.put = originalPut;
+  }
+});
+
 test('Onboarding progress survives user switching without cross-account data', async () => {
   const records = installStorage();
   await saveProfileProgress({ ...EMPTY_PROFILE, full_name: 'Fictional User A' }, 3, 101);

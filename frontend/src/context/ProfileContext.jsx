@@ -1,12 +1,16 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from './AuthContext';
 import { EMPTY_PROFILE, calculateProfileCompletion } from '../utils/profileUtils';
-import { saveProfileProgress as persistProfileProgress } from '../services/profileService';
+import {
+  getProfile as fetchRemoteProfile,
+  saveProfileProgress as persistProfileProgress,
+} from '../services/profileService';
 import {
   getProfileStorageKey,
   getStorage,
   PROFILE_UPDATED_EVENT,
-  isValidUserId
+  TOKEN_KEY,
+  isValidUserId,
 } from '../utils/storage';
 
 export { EMPTY_PROFILE, calculateProfileCompletion, PROFILE_UPDATED_EVENT };
@@ -35,6 +39,8 @@ export function ProfileProvider({ children }) {
     return { ...EMPTY_PROFILE };
   });
   const [hydratedUserId, setHydratedUserId] = useState(userId);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState('');
 
   const [onboardingStep, setOnboardingStep] = useState(() => {
     if (!isValidUserId(userId)) return 1;
@@ -57,7 +63,6 @@ export function ProfileProvider({ children }) {
   const stepRef = useRef(onboardingStep);
   const userIdRef = useRef(userId);
 
-  // Keep refs synchronized with active state
   useEffect(() => {
     profileRef.current = profile;
   }, [profile]);
@@ -108,23 +113,56 @@ export function ProfileProvider({ children }) {
     stepRef.current = 1;
   }, []);
 
-  // Hydrate whenever active authenticated user changes (login, logout, account switch, refresh)
+  const refreshProfile = useCallback(async (targetUserId = userIdRef.current) => {
+    if (!isValidUserId(targetUserId)) return { ...EMPTY_PROFILE };
+    const storage = getStorage();
+    const token = storage?.getItem?.(TOKEN_KEY);
+    if (!token) return profileRef.current;
+
+    setProfileLoading(true);
+    setProfileError('');
+    try {
+      const remoteProfile = await fetchRemoteProfile(targetUserId);
+      if (Object.is(userIdRef.current, targetUserId)) {
+        const nextProfile = { ...EMPTY_PROFILE, ...remoteProfile };
+        setProfile(nextProfile);
+        setHydratedUserId(targetUserId);
+        profileRef.current = nextProfile;
+      }
+      return remoteProfile;
+    } catch (err) {
+      console.warn(`[ProfileContext] Failed to fetch profile from backend for user ${targetUserId}:`, err);
+      if (Object.is(userIdRef.current, targetUserId)) {
+        setProfileError('Unable to sync profile from server.');
+      }
+      return profileRef.current;
+    } finally {
+      if (Object.is(userIdRef.current, targetUserId)) {
+        setProfileLoading(false);
+      }
+    }
+  }, []);
+
+  // Hydrate from cache immediately then sync from PostgreSQL backend whenever user changes
   useEffect(() => {
     loadProfileForUser(userId);
-  }, [userId, loadProfileForUser]);
+    if (isValidUserId(userId)) {
+      refreshProfile(userId);
+    } else {
+      setProfileLoading(false);
+      setProfileError('');
+    }
+  }, [userId, loadProfileForUser, refreshProfile]);
 
-  // Synchronize across cross-tab storage events and same-tab custom events
   useEffect(() => {
     const activeKey = getProfileStorageKey(userId);
 
-    // Cross-tab synchronization (native browser storage event)
     const handleStorage = (e) => {
       if (activeKey && (!e.key || e.key === activeKey)) {
         loadProfileForUser(userId);
       }
     };
 
-    // Same-tab synchronization (custom event dispatched by profileService)
     const handleSameTabUpdate = (e) => {
       if (userId && e.detail?.userId === userId) {
         if (e.detail?.profile) {
@@ -169,13 +207,31 @@ export function ProfileProvider({ children }) {
     }
   }, []);
 
-  const updateProfile = useCallback((changes) => {
-    setProfile(prev => {
-      const updated = { ...prev, ...changes };
-      profileRef.current = updated;
-      persist(updated, stepRef.current);
-      return updated;
-    });
+  const updateProfile = useCallback(async (changes) => {
+    const activeUserId = userIdRef.current;
+    const merged = { ...profileRef.current, ...changes };
+
+    if (!isValidUserId(activeUserId)) {
+      setProfile(merged);
+      profileRef.current = merged;
+      return merged;
+    }
+
+    const storage = getStorage();
+    const token = storage?.getItem?.(TOKEN_KEY);
+    if (token) {
+      const saved = await persistProfileProgress(merged, stepRef.current, activeUserId);
+      const nextProfile = { ...EMPTY_PROFILE, ...saved.profile };
+      setProfile(nextProfile);
+      profileRef.current = nextProfile;
+      setProfileError('');
+      return nextProfile;
+    }
+
+    setProfile(merged);
+    profileRef.current = merged;
+    persist(merged, stepRef.current);
+    return merged;
   }, [persist]);
 
   const saveStep = useCallback((step) => {
@@ -216,7 +272,6 @@ export function ProfileProvider({ children }) {
     }
   }, []);
 
-  // Calculate completion percentage based on answered fields
   const isCurrentUserHydrated = Object.is(hydratedUserId, userId);
   const activeProfile = isCurrentUserHydrated ? profile : { ...EMPTY_PROFILE };
   const activeOnboardingStep = isCurrentUserHydrated ? onboardingStep : 1;
@@ -226,6 +281,9 @@ export function ProfileProvider({ children }) {
     profile: activeProfile,
     onboardingStep: activeOnboardingStep,
     completionPercent,
+    profileLoading,
+    profileError,
+    refreshProfile,
     updateProfile,
     saveStep,
     saveProgress,

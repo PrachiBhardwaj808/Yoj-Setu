@@ -148,34 +148,64 @@ test('Chat Service - Multilingual questions and responses', async () => {
   const fallbackQuestions = getSuggestedQuestions('xyz');
   assert.deepEqual(fallbackQuestions, enQuestions);
 
-  // Send message in English
-  const resEn = await sendMessage('Tell me about kisan subsidy', 'en');
-  assert.ok(resEn.includes('PM Kisan Samman Nidhi'));
-  assert.ok(resEn.includes('₹6,000 / year direct transfer'));
-  assert.ok(!resEn.includes('under 2 hectares'));
+  const previousAdapter = api.defaults.adapter;
+  try {
+    api.defaults.adapter = async (config) => {
+      assert.equal(config.url, '/api/assistant/chat');
+      const payload = typeof config.data === 'string' ? JSON.parse(config.data) : config.data;
+      if (payload.message === 'किसान योजना') {
+        return {
+          data: { reply: 'पीएम किसान सम्मान निधि: ₹6,000 / वर्ष', language: payload.language },
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+          request: {},
+        };
+      }
+      return {
+        data: { reply: 'PM Kisan Samman Nidhi: ₹6,000 / year direct transfer', language: payload.language },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+        request: {},
+      };
+    };
 
-  // Send message in Hindi
-  const resHi = await sendMessage('किसान योजना', 'hi');
-  assert.ok(
-    resHi.includes('PM Kisan Samman Nidhi') || resHi.includes('पीएम किसान सम्मान निधि'),
-    'Catalogue responses should retain the matched scheme name'
-  );
+    // Send message in English
+    const resEn = await sendMessage('Tell me about kisan subsidy', 'en');
+    assert.ok(resEn.includes('PM Kisan Samman Nidhi'));
+    assert.ok(resEn.includes('₹6,000 / year direct transfer'));
 
-  const employmentReply = await sendMessage('How does MGNREGA support rural employment?', 'en');
-  assert.ok(employmentReply.includes('100 days of wage employment'));
+    // Send message in Hindi
+    const resHi = await sendMessage('किसान योजना', 'hi');
+    assert.ok(
+      resHi.includes('PM Kisan Samman Nidhi') || resHi.includes('पीएम किसान सम्मान निधि'),
+      'Backend chat responses should be returned directly'
+    );
 
-  const unsupportedReply = await sendMessage('Tell me about a business loan', 'en');
-  assert.ok(unsupportedReply.includes('could not find a matching scheme'));
+    assert.equal(await sendMessage('  ', 'en'), 'Enter a question about a scheme in the catalogue.');
 
-  const eligibilityReply = await sendMessage('Am I eligible for PM Kisan?', 'en');
-  assert.ok(eligibilityReply.includes('cannot determine or confirm personal eligibility'));
-  assert.ok(eligibilityReply.includes('PM Kisan Samman Nidhi'));
+    // Backend failure propagates meaningful error instead of falling back locally
+    api.defaults.adapter = async (config) => {
+      throw { response: { data: { detail: 'Assistant service unavailable' } }, config };
+    };
+    await assert.rejects(() => sendMessage('How do I track my application status?', 'en'), /Assistant service unavailable/);
 
-  const trackingReply = await sendMessage('How do I track my application status?', 'en');
-  assert.ok(trackingReply.includes('self-reported'));
-  assert.ok(trackingReply.includes('does not submit an application'));
-
-  assert.equal(await sendMessage('  ', 'en'), 'Enter a question about a scheme in the catalogue.');
+    // Empty reply payload propagates an error
+    api.defaults.adapter = async (config) => ({
+      data: {},
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config,
+      request: {},
+    });
+    await assert.rejects(() => sendMessage('Tell me about a scheme', 'en'), /empty response/i);
+  } finally {
+    api.defaults.adapter = previousAdapter;
+  }
 });
 
 test('Translations Dictionary - All 10 Supported Languages have full key sets', () => {

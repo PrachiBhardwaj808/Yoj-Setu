@@ -6,11 +6,13 @@ import { useLanguage } from '@/context/LanguageContext';
 
 export default function Profile() {
   const { user } = useAuth();
-  const { profile, updateProfile, completionPercent } = useProfile();
+  const { profile, updateProfile, completionPercent, profileError, refreshProfile } = useProfile();
   const { currentLanguage, setLanguage, supportedLanguages, t } = useLanguage();
   const [isEditing, setIsEditing] = useState(false);
   const [editForm, setEditForm] = useState({ ...profile });
+  const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   // Synchronize edit form whenever profile or active user switches
   useEffect(() => {
@@ -18,15 +20,24 @@ export default function Profile() {
     setIsEditing(false);
   }, [user?.id, profile]);
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    updateProfile(editForm);
-    if (editForm.preferred_language) {
-      setLanguage(editForm.preferred_language);
+    setSaving(true);
+    setSaveError('');
+    try {
+      await updateProfile(editForm);
+      if (editForm.preferred_language) {
+        setLanguage(editForm.preferred_language);
+      }
+      setIsEditing(false);
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
+    } catch (err) {
+      console.error('Failed to save citizen profile:', err);
+      setSaveError('Unable to save profile changes to the database. Please try again.');
+    } finally {
+      setSaving(false);
     }
-    setIsEditing(false);
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 3000);
   };
 
   const handleChange = (key, val) => {
@@ -73,6 +84,25 @@ export default function Profile() {
       {saveSuccess && (
         <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium rounded-xl flex items-center gap-2">
           <span>✓</span> {t('profile.saveSuccess', 'Profile attributes updated successfully. Scheme recommendations will automatically reflect these updates.')}
+        </div>
+      )}
+
+      {profileError && (
+        <div role="alert" className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium rounded-xl flex items-center justify-between gap-3">
+          <span>{profileError}</span>
+          <button
+            type="button"
+            onClick={() => refreshProfile()}
+            className="font-semibold underline cursor-pointer flex-shrink-0"
+          >
+            {t('common.retry', 'Retry')}
+          </button>
+        </div>
+      )}
+
+      {saveError && (
+        <div role="alert" className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium rounded-xl">
+          {saveError}
         </div>
       )}
 
@@ -196,9 +226,10 @@ export default function Profile() {
             </button>
             <button
               type="submit"
-              className="px-5 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700 cursor-pointer"
+              disabled={saving}
+              className="px-5 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700 cursor-pointer disabled:opacity-60"
             >
-              {t('profile.saveChanges', 'Save Changes')}
+              {saving ? t('common.saving', 'Saving...') : t('profile.saveChanges', 'Save Changes')}
             </button>
           </div>
         </form>

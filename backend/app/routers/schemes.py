@@ -3,15 +3,15 @@
 # Production Router for Government Scheme Discovery, Ingestion, Eligibility, and Recommendations.
 
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException, Depends, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from pydantic import BaseModel
 
 from app.dao import scheme_dao
+from app.services import auth_service
 from app.services.profile_normalizer import normalize_profile
 from app.services.scheme_ingestion_service import SchemeIngestionService
 from app.services.eligibility_engine import EligibilityEngine
 from app.services.recommendation_service import RecommendationService
-from app.services.auth_service import get_current_user
 from app.schemas.scheme_schemas import SchemeResponse, RecommendationResponse, SchemeDetailResponse
 
 router = APIRouter(prefix="/schemes", tags=["Government Schemes"])
@@ -33,31 +33,38 @@ class RecommendationRequest(BaseModel):
 def get_all_schemes(
     category: Optional[str] = Query(None, description="Filter by category"),
     state: Optional[str] = Query(None, description="Filter by state"),
-    search: Optional[str] = Query(None, description="Search keyword in scheme name or description"),
-    status_filter: Optional[str] = Query("Active", description="Filter by status")
+    search: Optional[str] = Query(None, description="Search keyword in scheme name, category, benefits, or description"),
+    status_filter: Optional[str] = Query("Active", description="Filter by status"),
+    sort_by: str = Query("id", description="Sort column (id, name, category, state, last_updated, created_at)"),
+    sort_order: str = Query("ASC", description="Sort direction (ASC or DESC)"),
+    limit: Optional[int] = Query(None, ge=1, le=200, description="Pagination page size"),
+    offset: int = Query(0, ge=0, description="Pagination offset"),
 ):
     """
-    Fetch all government schemes from local repository/cache.
-    Supports filtering by category, state, and search term.
+    Fetch government schemes from PostgreSQL with filtering, search, sorting, and pagination.
     """
     try:
-        cat_str = category if isinstance(category, str) else None
-        st_str = state if isinstance(state, str) else None
-        srch_str = search if isinstance(search, str) else None
-        stat_str = status_filter if isinstance(status_filter, str) else "Active"
-        schemes = scheme_dao.get_all_schemes(category=cat_str, state=st_str, status=stat_str)
-        if srch_str:
-            search_lower = srch_str.lower()
-            schemes = [
-                s for s in schemes
-                if search_lower in (s.get("name") or "").lower()
-                or search_lower in (s.get("title") or "").lower()
-                or search_lower in (s.get("description") or "").lower()
-                or search_lower in (s.get("category") or "").lower()
-            ]
-        return schemes
+        return scheme_dao.get_all_schemes(
+            category=category if isinstance(category, str) else None,
+            state=state if isinstance(state, str) else None,
+            status=status_filter if isinstance(status_filter, str) else "Active",
+            search=search if isinstance(search, str) else None,
+            sort_by=sort_by,
+            sort_order=sort_order,
+            limit=limit,
+            offset=offset,
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to fetch schemes: {str(e)}")
+
+
+@router.get("/stats")
+def get_scheme_stats():
+    """Returns aggregated counts of schemes across categories."""
+    try:
+        return scheme_dao.get_scheme_stats()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to compute scheme statistics: {str(e)}")
 
 
 @router.get("/{scheme_id}", response_model=SchemeDetailResponse)
@@ -68,20 +75,18 @@ def get_scheme_by_id(scheme_id: int):
     scheme = scheme_dao.get_scheme_by_id(scheme_id)
     if not scheme:
         raise HTTPException(status_code=404, detail=f"Scheme with ID {scheme_id} not found.")
-    
-    rules = scheme_dao.get_rules_for_scheme(scheme_id)
-    docs = scheme_dao.get_documents_for_scheme(scheme_id)
-    
-    scheme["rules"] = rules
-    scheme["documents"] = docs
+
+    scheme["rules"] = scheme_dao.get_rules_for_scheme(scheme_id)
+    scheme["documents"] = scheme_dao.get_documents_for_scheme(scheme_id)
     return scheme
 
 
 @router.post("/ingest")
-def trigger_scheme_ingestion():
+def trigger_scheme_ingestion(current_user: dict = Depends(auth_service.get_current_user)):
     """
-    Trigger scheme ingestion service to fetch schemes from configured provider,
-    parse with AI service into structured rules, and update MySQL/SQLite storage.
+    Trigger scheme ingestion service to fetch schemes from configured provider
+    and atomically upsert them into PostgreSQL.
+    Requires an authenticated user.
     """
     try:
         service = SchemeIngestionService()
@@ -89,7 +94,7 @@ def trigger_scheme_ingestion():
         return {
             "status": "success",
             "message": "Scheme ingestion completed successfully.",
-            "data": result
+            "data": result,
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Scheme ingestion failed: {str(e)}")
@@ -104,20 +109,18 @@ def check_single_scheme_eligibility(scheme_id: int, req: EvaluateEligibilityRequ
     if not req.user_profile or not isinstance(req.user_profile, dict):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid request: user_profile must be a valid, non-empty dictionary."
+            detail="Invalid request: user_profile must be a valid, non-empty dictionary.",
         )
 
     scheme = scheme_dao.get_scheme_by_id(scheme_id)
     if not scheme:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Scheme with ID {scheme_id} not found."
+            detail=f"Scheme with ID {scheme_id} not found.",
         )
-    
-    rules = scheme_dao.get_rules_for_scheme(scheme_id)
-    docs = scheme_dao.get_documents_for_scheme(scheme_id)
-    scheme["rules"] = rules
-    scheme["documents"] = docs
+
+    scheme["rules"] = scheme_dao.get_rules_for_scheme(scheme_id)
+    scheme["documents"] = scheme_dao.get_documents_for_scheme(scheme_id)
 
     normalized_profile = normalize_profile(req.user_profile)
     engine = EligibilityEngine()
@@ -128,19 +131,18 @@ def check_single_scheme_eligibility(scheme_id: int, req: EvaluateEligibilityRequ
 @router.post("/recommend", response_model=RecommendationResponse)
 def get_scheme_recommendations(req: RecommendationRequest):
     """
-    Core AI Recommendation Endpoint:
-    1. Pre-filters schemes based on basic criteria (state/category).
-    2. Runs deterministic eligibility engine to calculate ELIGIBLE / NOT_ELIGIBLE / INSUFFICIENT_INFORMATION.
-    3. Runs AI Recommendation Agent to rank schemes and generate grounded explanations without altering eligibility.
+    Core Recommendation Endpoint:
+    1. Pre-filters schemes based on category.
+    2. Runs deterministic eligibility engine using batch-fetched rules/documents.
+    3. Ranks schemes and generates grounded explanations without altering eligibility.
     """
     try:
         recommendation_service = RecommendationService()
-        result = recommendation_service.generate_recommendations(
+        return recommendation_service.generate_recommendations(
             user_profile=req.user_profile,
             user_documents=req.user_documents or [],
             category_filter=req.category,
-            limit=req.limit or 20
+            limit=req.limit or 20,
         )
-        return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate scheme recommendations: {str(e)}")

@@ -269,4 +269,13 @@ export const TRANSLATION_ADDITIONS = {
   'home.toggleDarkMode': 'Toggle dark mode',
   'home.toggleMenu': 'Toggle menu',
   'home.voiceInput': 'Voice Input',
+  'home.schemesLoadError': 'Unable to load schemes from the server. Please check backend connectivity and try again.',
+  'home.loadingSchemes': 'Loading government schemes...',
+  'home.noSchemesFound': 'No government schemes are available right now.',
+  'documents.searchPlaceholder': 'Search documents...',
+  'applications.signInRequired': 'Please sign in to view your tracked schemes.',
+  'applications.deleteError': 'Unable to remove this tracked scheme. Please try again.',
+  'applications.searchPlaceholder': 'Search tracked schemes...',
+  'applications.databaseTrackingNotice': 'These records are saved to your account database for tracking. They are self-reported and do not submit an application or provide official status updates.',
+  'common.remove': 'Remove',
 };

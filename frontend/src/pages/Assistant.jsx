@@ -70,13 +70,15 @@ export default function Assistant() {
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, assistantMessage]);
-    } catch {
+    } catch (err) {
+      const errorText = err?.message || t('assistant.error', 'Sorry, I encountered an issue processing your query. Please try asking again.');
       setMessages((prev) => [
         ...prev,
         {
           id: `err_${Date.now()}`,
           sender: 'assistant',
-          text: t('assistant.error', 'Sorry, I encountered an issue processing your query. Please try asking again.'),
+          isError: true,
+          text: errorText,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);
@@ -160,10 +162,13 @@ export default function Assistant() {
               )}
 
               <div
+                role={m.isError ? 'alert' : undefined}
                 className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                   isUser
                     ? 'bg-blue-600 text-white rounded-br-none'
-                    : 'bg-slate-100 text-gray-900 rounded-bl-none'
+                    : m.isError
+                      ? 'bg-rose-50 text-rose-800 border border-rose-200 rounded-bl-none'
+                      : 'bg-slate-100 text-gray-900 rounded-bl-none'
                 }`}
               >
                 <p className="whitespace-pre-wrap">{m.text}</p>

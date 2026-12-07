@@ -20,17 +20,25 @@ import uuid
 # Ensure backend root is on Python path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+import app.config  # loads backend/.env
 from main import app
 from app.services.profile_normalizer import parse_income_range, normalize_profile
 from app.services.eligibility_engine import evaluate_eligibility, EligibilityEngine
 from app.services.otp_service import format_phone
 from app.dao import user_dao
 
+HAS_DATABASE_URL = bool(os.getenv("DATABASE_URL", "").strip())
+requires_postgres = pytest.mark.skipif(
+    not HAS_DATABASE_URL,
+    reason="DATABASE_URL is not configured in backend/.env yet; live DB test skipped.",
+)
+
 client = TestClient(app)
 
 
 # ─── 1. REGISTRATION WITH 10-DIGIT INDIAN NUMBER ──────────────────────────────
 
+@requires_postgres
 def test_1_registration_with_10_digit_indian_number():
     """
     1. Test registration with a 10-digit Indian mobile number.
@@ -82,6 +90,7 @@ def test_1_registration_with_10_digit_indian_number():
 
 # ─── 2. LOGIN WITH 10-DIGIT NUMBER ────────────────────────────────────────────
 
+@requires_postgres
 def test_2_login_using_same_10_digit_number():
     """
     2. Test login using the same 10-digit number (and international format).
@@ -129,6 +138,7 @@ def test_2_login_using_same_10_digit_number():
 
 # ─── 3. EMAIL LOGIN ────────────────────────────────────────────────────────────
 
+@requires_postgres
 def test_3_email_login():
     """
     3. Test email login without breaking identifier resolution.
@@ -163,6 +173,7 @@ def test_3_email_login():
 
 # ─── 4. ONBOARDING COMPLETION AND REFRESH PERSISTENCE ─────────────────────────
 
+@requires_postgres
 def test_4_onboarding_completion_followed_by_page_refresh():
     """
     4. Test onboarding completion followed by page refresh.
@@ -516,6 +527,7 @@ def test_8_aadhaar_and_electricity_bill_document_mapping():
 
 # ─── 9 & 10: SCHEMES API INTEGRATION TESTS ────────────────────────────────────
 
+@requires_postgres
 def test_9_schemes_recommendation_api_with_optional_rules_and_income():
     """
     9. Test recommendation API endpoint:
@@ -551,6 +563,7 @@ def test_9_schemes_recommendation_api_with_optional_rules_and_income():
         assert scholarship["status"] == "ELIGIBLE", f"Scholarship should be ELIGIBLE for income 150000, got {scholarship['status']}"
 
 
+@requires_postgres
 def test_10_single_scheme_check_eligibility_api():
     """
     10. Test single scheme eligibility check endpoint (/schemes/{id}/check-eligibility).

@@ -1,322 +1,149 @@
 # Yoj-Setu
 
-> **Bridge to Citizens' Entitlements** — An intelligent welfare discovery, deterministic eligibility evaluation, and application assistance platform for Indian government schemes.
+> **Bridge to Citizens' Entitlements** — An intelligent welfare discovery, deterministic eligibility evaluation, and application assistance platform for Indian government schemes, backed by a centralized **Supabase PostgreSQL** database.
 
 ---
 
 ## Project Overview
 
-**Yoj-Setu** connects citizens to relevant central and state government schemes (such as PM-KISAN, Ayushman Bharat PM-JAY, PM Awas Yojana, PM Surya Ghar, Post-Matric Scholarships, and MGNREGA). By capturing and normalizing citizen demographic, geographic, and socioeconomic attributes, Yoj-Setu runs deterministic rule evaluation against official scheme guidelines and document readiness checklists to empower citizens and eliminate informational barriers.
-
-### Core Idea
-
-```text
-Create Profile
-      ↓
-Find Relevant Schemes
-      ↓
-Deterministic Eligibility Evaluation
-      ↓
-Document Readiness & DigiLocker Checklist
-      ↓
-Guided Application Assistance
-      ↓
-Track Application Milestones
-```
+**Yoj-Setu** connects citizens to relevant central and state government schemes (PM-KISAN, Ayushman Bharat PM-JAY, PM Awas Yojana, PM Surya Ghar, Post-Matric Scholarships, MGNREGA, and more). Citizen accounts, profiles, tracked applications, document readiness metadata, and scheme catalogs are stored in a centralized **Supabase PostgreSQL** database shared across all team members.
 
 ---
 
 ## System Architecture
 
 ```text
-                         ┌──────────────────┐
-                         │     CITIZEN      │
-                         └────────┬─────────┘
-                                  │
-                                  ▼
-                         ┌──────────────────┐
-                         │   React + Vite   │
-                         │    Frontend      │
-                         │ (Tailwind v4 UI) │
-                         └────────┬─────────┘
-                                  │
-                              REST API
-                                  │
-                                  ▼
-                         ┌──────────────────┐
-                         │  FastAPI Backend │
-                         │ (Python 3.12/14) │
-                         └───────┬───┬──────┘
-                                 │   │
-                    ┌────────────┘   └─────────────┐
-                    ▼                              ▼
-             ┌─────────────┐                ┌─────────────┐
-             │ MySQL / DB  │                │ Rule Engine │
-             │  (SQLite    │                │ Deterministic│
-             │  Fallback)  │                │ Evaluation  │
-             └─────────────┘                └─────────────┘
-                                                    │
-                                                    ▼
-                                            ┌─────────────┐
-                                            │  DigiLocker │
-                                            │ Vault & Docs│
-                                            └─────────────┘
+[ React + Vite Frontend (Port 5173) ]
+               |
+               | HTTP / JSON + Bearer JWT (Axios)
+               v
+[ FastAPI + Uvicorn Backend (Port 8000) ]
+               |
+               +--> Auth & OTP Services (JWT + bcrypt)
+               +--> Deterministic Eligibility Engine & Recommendation Agent
+               +--> PostgreSQL Connection Pool (psycopg3 + psycopg_pool)
+                          |
+                          v  (DATABASE_URL + sslmode=require)
+            [ Centralized Supabase PostgreSQL ]
+                          ^
+                          |  (Direct SSL Connection)
+            [ DBeaver Community Edition ]
 ```
 
 ---
 
 ## Technology Stack
 
-### Backend
-- **Framework:** FastAPI (Python 3.12+ / 3.14 compatible)
-- **Database:** Dual MySQL (`mysql-connector-python`) with automatic embedded SQLite (`yojsetu.db`) fallback for local development
-- **Authentication & Security:** JWT (`PyJWT==2.14.0`), Password Hashing (`bcrypt==5.0.0`), CORS middleware
-- **Data Validation & Schemas:** Pydantic v2
-- **Recommendation Engine:** Rule-based deterministic evaluation engine with fuzzy profile normalization
+### Backend & Database
+- **Framework:** FastAPI (`uvicorn`) on Python 3.12+
+- **Database:** PostgreSQL hosted on **Supabase**
+- **Driver & Pooling:** `psycopg[binary]` + `psycopg-pool` connecting via `DATABASE_URL` (with `prepare_threshold=None` for Supavisor Pooler compatibility and `sslmode=require`)
+- **Migrations:** Versioned raw SQL migrations (`backend/migrations/*.sql`) executed via `backend/migrate.py`
+- **Authentication & Security:** JWT (`PyJWT`), Password Hashing (`bcrypt`), parameterized SQL queries, Supabase RLS (`002_rls_security.sql`), strict backend `user_id` isolation
 
 ### Frontend
-- **Framework:** React 19 + Vite 8
-- **Routing:** React Router v7 (`createBrowserRouter`)
-- **Styling:** Tailwind CSS v4 + `@tailwindcss/vite`
-- **Linting & Code Quality:** Oxlint
-- **Icons & UI:** Custom accessible SVG icon sets and Lucide-compatible design patterns
-
----
-
-## Repository Structure
-
-```text
-Yoj-Setu/
-├── backend/
-│   ├── app/
-│   │   ├── config.py                 # Application settings & environment variables
-│   │   ├── db.py                     # Safe parameterized DB connection (MySQL + SQLite fallback)
-│   │   ├── dao/
-│   │   │   └── scheme_dao.py         # Data access object for schemes, rules, and documents
-│   │   ├── routers/
-│   │   │   └── schemes.py            # API routes for scheme discovery & recommendations
-│   │   ├── schemas/
-│   │   │   └── scheme_schemas.py     # Pydantic v2 schemas with standardized dual attribute compatibility
-│   │   └── services/
-│   │       ├── eligibility_engine.py # Rule evaluation engine (operators, types, conditions)
-│   │       ├── profile_normalizer.py # Profile normalization (income sanitization, location, categories)
-│   │       ├── recommendation_service.py # Scheme ranking and document readiness evaluation
-│   │       ├── scheme_ingestion_service.py # Seed data loader for official government schemes
-│   │       └── scheme_provider.py    # Scheme data catalog provider
-│   ├── main.py                       # FastAPI entrypoint, OTP & Auth routes, table DDLs
-│   ├── requirements.txt              # Backend dependencies
-│   └── yojsetu.db                    # Embedded SQLite development database
-├── frontend/
-│   ├── src/
-│   │   ├── components/               # Reusable UI components (SchemeCard, SchemeList, etc.)
-│   │   ├── context/
-│   │   │   ├── AuthContext.jsx       # Authentication state, token storage, OTP integration
-│   │   │   └── ProfileContext.jsx    # Citizen profile, onboarding steps, document state
-│   │   ├── data/
-│   │   │   └── mockSchemes.js        # Standardized schemes catalog
-│   │   ├── layouts/
-│   │   │   └── AppLayout.jsx         # Responsive application shell (collapsible sidebar + mobile nav)
-│   │   ├── pages/
-│   │   │   ├── Applications.jsx      # Application status tracker & milestone pipeline
-│   │   │   ├── Assistant.jsx         # AI Sathi conversational scheme advisor
-│   │   │   ├── Dashboard.jsx         # Citizen dashboard with matched schemes & category filter
-│   │   │   ├── Documents.jsx         # Citizen document vault & readiness checklist
-│   │   │   ├── Home.jsx              # Landing page
-│   │   │   ├── Login.jsx             # Citizen login
-│   │   │   ├── NotFoundPage.jsx      # 404 handler
-│   │   │   ├── Onboarding.jsx        # Multi-step profile builder & eligibility intake
-│   │   │   ├── Profile.jsx           # Citizen profile view and editing
-│   │   │   ├── Register.jsx          # Citizen registration with OTP verification
-│   │   │   └── schemes/
-│   │   │       ├── SchemeDetailPage.jsx # Comprehensive scheme details & criteria breakdown
-│   │   │       └── SchemesListPage.jsx  # Searchable & filterable schemes catalog
-│   │   ├── routes/
-│   │   │   └── ProtectedRoute.jsx    # Route guard enforcing authentication & onboarding
-│   │   ├── services/
-│   │   │   ├── api.js                # Axios client with bearer token interceptor
-│   │   │   ├── authService.js        # Auth and OTP API calls
-│   │   │   ├── chatService.js        # Conversational query matching service
-│   │   │   ├── eligibilityService.js # Eligibility recommendation API calls
-│   │   │   └── schemeService.js      # Scheme listing and details API calls
-│   │   ├── App.jsx                   # Central router & provider hierarchy
-│   │   └── main.jsx                  # React application entrypoint
-│   ├── package.json                  # Frontend dependencies and npm scripts
-│   └── vite.config.js                # Vite build and plugin configuration
-├── docs/                             # Database ER diagrams and schema documentation
-└── README.md                         # Project documentation
-```
+- **Framework:** React 19 + Vite 8 + React Router v7 + Tailwind CSS v4
+- **API Integration:** Axios (`frontend/src/services/*`) wired to `/api/*` endpoints (Auth, Schemes, Profile, Applications, Documents, Assistant)
 
 ---
 
 ## Prerequisites
 
-- **Node.js:** v18.0.0 or higher (v20+ recommended)
-- **npm:** v9.0.0 or higher
-- **Python:** v3.12 or higher
-- **Git:** v2.30 or higher
-- **MySQL (Optional):** MySQL Server 8.0+ (if not running MySQL, the backend automatically uses embedded SQLite `yojsetu.db`)
+- **Python:** 3.12+
+- **Node.js:** v18+ (v20+ recommended) & **npm**
+- **Git:** v2.30+
+- **Supabase Project:** Shared team PostgreSQL `DATABASE_URL`
+- **DBeaver Community Edition** *(optional, for visual DB management — see [`docs/DBEAVER_SETUP.md`](docs/DBEAVER_SETUP.md))*
 
 ---
 
-## Backend Setup and Execution
+## Centralized Team Setup Guide
 
-1. **Navigate to the backend directory:**
-   ```bash
-   cd backend
-   ```
+Every teammate connects to the **same centralized Supabase PostgreSQL database**—nobody creates a separate local database.
 
-2. **Create and activate a Python virtual environment:**
-   - **Windows:**
-     ```powershell
-     python -m venv .venv
-     .\.venv\Scripts\Activate.ps1
-     ```
-   - **Linux / macOS:**
-     ```bash
-     python3 -m venv .venv
-     source .venv/bin/activate
-     ```
-
-3. **Install dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. **Run the backend development server:**
-   ```bash
-   uvicorn main:app --reload --host 127.0.0.1 --port 8000
-   ```
-   The backend API will be available at `http://127.0.0.1:8000`.
-   Interactive Swagger documentation is accessible at `http://127.0.0.1:8000/docs`.
-
----
-
-## Frontend Setup and Execution
-
-1. **Navigate to the frontend directory:**
-   ```bash
-   cd frontend
-   ```
-
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
-
-3. **Run the Vite development server:**
-   ```bash
-   npm run dev
-   ```
-   The frontend application will be available at `http://localhost:5173`.
-
-4. **Production Build & Linting:**
-   ```bash
-   npm run lint   # Run Oxlint
-   npm run build  # Create production build in dist/
-   ```
-
----
-
-## Environment Variable Configuration
-
-### Backend (`backend/.env` optional)
-Create `backend/.env` if you wish to override default settings:
-
-```env
-# Server
-PORT=8000
-SECRET_KEY=your-jwt-secret-key-at-least-32-characters-long
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=1440
-
-# Database Configuration (MySQL)
-# If DB_HOST is unreachable or omitted, the backend automatically falls back to SQLite (backend/yojsetu.db)
-DB_HOST=localhost
-DB_USER=root
-DB_PASSWORD=your_mysql_password
-DB_NAME=yojsetu_db
-DB_PORT=3306
-
-# Twilio SMS (Optional - OTP defaults to mock mode in console if unset)
-TWILIO_ACCOUNT_SID=
-TWILIO_AUTH_TOKEN=
-TWILIO_PHONE_NUMBER=
+### 1. Clone the Repository
+```bash
+git clone https://github.com/PrachiBhardwaj808/Yoj-Setu.git
+cd Yoj-Setu
 ```
 
-### Frontend (`frontend/.env` optional)
-```env
-VITE_API_URL=http://127.0.0.1:8000
+### 2. Backend Setup & Environment Variables
+```powershell
+cd backend
+python -m venv venv
+.\venv\Scripts\Activate.ps1        # Windows PowerShell
+# source venv/bin/activate          # macOS / Linux
+
+pip install -r requirements.txt
+copy .env.example .env              # macOS/Linux: cp .env.example .env
 ```
 
----
+Edit `backend/.env` (never commit this file!) and fill in:
+- **`DATABASE_URL`**: Your shared Supabase PostgreSQL connection string from **Supabase Dashboard → Connect → Session/Transaction Pooler** (`postgresql://postgres.<PROJECT_REF>:<PASSWORD>@aws-0-<REGION>.pooler.supabase.com:6543/postgres?sslmode=require`)
+- **`JWT_SECRET_KEY`**: Shared/strong random hex string (`python -c "import secrets; print(secrets.token_hex(32))"`)
+- **`OTP_HASH_SALT`**: Random secret string
 
-## Database Setup
+### 3. Run Database Migrations
+From `backend/`:
+```powershell
+python migrate.py --status
+python migrate.py
+```
+This idempotently creates/verifies all PostgreSQL tables (`schema_migrations`, `users`, `otp_verifications`, `schemes`, `scheme_rules`, `scheme_documents`, `citizen_profiles`, `applications`, `user_documents`), triggers, RLS policies, and seeds default schemes if empty.
 
-Yoj-Setu supports zero-configuration development:
-- **Automatic SQLite Mode:** If MySQL is not running or credentials are not configured, `app.db` automatically opens or initializes an embedded SQLite database at `backend/yojsetu.db`. All DDL statements (`users`, `otp_verifications`, `schemes`, `scheme_rules`, `scheme_documents`) run automatically upon application startup.
-- **MySQL Mode:** Create the database before launching:
-  ```sql
-  CREATE DATABASE IF NOT EXISTS yojsetu_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-  ```
-  Tables will be created automatically on startup or can be inspected in `docs/db/schema.sql`.
+*(Optional one-time migration of legacy SQLite data: `python scripts/migrate_sqlite_to_postgres.py`)*
 
----
+### 4. Start the Backend Server
+```powershell
+cd backend
+.\venv\Scripts\uvicorn.exe main:app --reload --host 127.0.0.1 --port 8000
+```
+- API root: `http://127.0.0.1:8000`
+- Swagger docs: `http://127.0.0.1:8000/docs`
+- DB Health check: `GET http://127.0.0.1:8000/api/health/db`
 
-## API Overview
+### 5. Frontend Setup & Start
+In a second terminal:
+```bash
+cd frontend
+npm install
+cp .env.example .env   # Windows: copy .env.example .env
+npm run dev
+```
+Open `http://localhost:5173`.
 
-| Method | Endpoint | Description | Auth Required |
-|---|---|---|---|
-| `GET` | `/` | Health and API status | No |
-| `POST` | `/send-otp` | Request a 6-digit phone verification OTP | No |
-| `POST` | `/verify-otp` | Verify phone OTP | No |
-| `POST` | `/register` | Register new user account | No |
-| `POST` | `/login` | Authenticate user and receive JWT bearer token | No |
-| `GET` | `/users/me` | Fetch authenticated user details | Yes (Bearer JWT) |
-| `GET` | `/schemes` | Fetch schemes catalog with category/search filters | No |
-| `GET` | `/schemes/{id}` | Fetch scheme details, criteria rules & document requirements | No |
-| `POST` | `/schemes/recommendations` | Deterministic AI evaluation of schemes against citizen profile | No / Optional |
-| `POST` | `/schemes/ingest` | Admin endpoint to ingest/refresh seed schemes into DB | No |
-
----
-
-## Testing Instructions
-
-### Backend Testing
-- **Parameter Handling Test:**
-  ```powershell
-  backend\.venv\Scripts\python.exe backend\scratch\test_db_params.py
-  ```
-- **Scheme Ingestion & Recommendation Engine Test:**
-  ```powershell
-  backend\.venv\Scripts\python.exe backend\scratch\test_milestone1.py
-  ```
-
-### Frontend Testing
-- **Linter Check:**
-  ```bash
-  cd frontend
-  npm run lint
-  ```
-- **Production Build Validation:**
-  ```bash
-  cd frontend
-  npm run build
-  ```
+### 6. Verify Centralized Database Connection
+1. Check `GET http://127.0.0.1:8000/api/health/db` → should return `{"status": "healthy", "engine": "postgresql"}`.
+2. Register a citizen or update profile/documents/tracked schemes in the app.
+3. Verify the row appears immediately in **Supabase Dashboard → Table Editor** and **DBeaver** ([`docs/DBEAVER_SETUP.md`](docs/DBEAVER_SETUP.md)), and is visible from any teammate's laptop connected to the same `DATABASE_URL`.
 
 ---
 
-## Troubleshooting
+## Documentation Index
 
-1. **`ModuleNotFoundError: No module named 'mysql'`:**
-   Ensure you activate the virtual environment (`backend/.venv`) or invoke Python directly from `.venv/Scripts/python.exe`.
-2. **Database Connection Issues:**
-   The backend gracefully falls back to SQLite (`backend/yojsetu.db`) if MySQL credentials are empty or MySQL server is not running. Check terminal startup logs for `[DB] Using SQLite fallback database`.
-3. **CORS Errors:**
-   By default, `backend/main.py` allows origins `http://localhost:5173`, `http://127.0.0.1:5173`, and `http://localhost:3000`. Ensure your frontend is running on one of these ports.
+- [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md) — Complete PostgreSQL schema, columns, constraints, indexes, and ER diagram
+- [`docs/DATABASE_MIGRATIONS.md`](docs/DATABASE_MIGRATIONS.md) — Versioned migration runner, history, and workflow for schema updates
+- [`docs/DBEAVER_SETUP.md`](docs/DBEAVER_SETUP.md) — Connecting DBeaver Community Edition to Supabase PostgreSQL
+- [`backend/.env.example`](backend/.env.example) / [`.env.example`](.env.example) — Environment variable templates
+
+---
+
+## Testing Commands
+
+### Backend (`backend/`)
+```powershell
+.\venv\Scripts\python.exe -m pytest -v
+```
+*(Offline SQL/migration/engine unit tests always run; live PostgreSQL integration tests execute automatically when `DATABASE_URL` is configured in `backend/.env`.)*
+
+### Frontend (`frontend/`)
+```bash
+npm test       # Unit tests
+npm run lint   # Oxlint
+npm run build  # Production Vite bundle check
+```
 
 ---
 
 ## Team
-
-### Team Hackops — Chitkara University
-YOJSETU was developed to simplify access to government welfare schemes through personalized discovery, deterministic eligibility evaluation, DigiLocker-assisted documentation, and centralized application tracking.
+**Team Hackops — Chitkara University**

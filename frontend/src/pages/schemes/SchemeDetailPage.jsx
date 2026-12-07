@@ -70,8 +70,11 @@ export default function SchemeDetailPage() {
             await createApplication(scheme.external_scheme_id, user.id);
             setIsTracked(true);
         } catch (err) {
-            console.error("Error adding scheme to local tracker:", err);
-            setTrackingError(t('applications.trackError', 'Unable to add this scheme to your tracker. Please try again.'));
+            console.error("Error adding scheme to tracker:", err);
+            setTrackingError(
+                err?.message ||
+                t('applications.trackError', 'Unable to add this scheme to your tracker. Please try again.')
+            );
         } finally {
             setTracking(false);
         }

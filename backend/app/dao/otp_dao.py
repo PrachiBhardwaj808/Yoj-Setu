@@ -1,6 +1,6 @@
 # app/dao/otp_dao.py
 #
-# Raw SQL functions for the `otp_verifications` table.
+# Raw SQL functions for the `otp_verifications` table (PostgreSQL / Supabase).
 
 from datetime import datetime, timezone
 from app.db import get_connection
@@ -15,31 +15,27 @@ def insert_otp(
     user_id: int | None = None,
 ) -> int:
     """
-    Inserts a new OTP record into otp_verifications with explicit UTC created_at.
+    Inserts a new OTP record into otp_verifications with explicit UTC timestamp.
     """
-    conn = get_connection()
-    try:
+    with get_connection() as conn:
         cursor = conn.cursor(dictionary=True)
         if created_at is None:
-            created_at = datetime.now(timezone.utc).replace(tzinfo=None)
-        
+            created_at = datetime.now(timezone.utc)
+
         sql = """
             INSERT INTO otp_verifications (phone, otp_hash, purpose, expires_at, attempts, verified, created_at, user_id)
             VALUES (%s, %s, %s, %s, 0, FALSE, %s, %s)
+            RETURNING id
         """
         cursor.execute(sql, (phone, otp_hash, purpose, expires_at, created_at, user_id))
+        row = cursor.fetchone()
         conn.commit()
-        return cursor.lastrowid
-    finally:
-        conn.close()
+        return row["id"]
 
 
 def get_latest_otp(phone: str, purpose: str) -> dict | None:
-    """
-    Returns the most recently created OTP record for this phone & purpose.
-    """
-    conn = get_connection()
-    try:
+    """Returns the most recently created OTP record for this phone & purpose."""
+    with get_connection() as conn:
         cursor = conn.cursor(dictionary=True)
         sql = """
             SELECT id, phone, otp_hash, purpose, expires_at, attempts, verified, created_at
@@ -50,33 +46,21 @@ def get_latest_otp(phone: str, purpose: str) -> dict | None:
         """
         cursor.execute(sql, (phone, purpose))
         return cursor.fetchone()
-    finally:
-        conn.close()
 
 
 def increment_attempts(otp_id: int) -> None:
-    """
-    Increments the attempt counter for an OTP row.
-    """
-    conn = get_connection()
-    try:
+    """Increments the attempt counter for an OTP row."""
+    with get_connection() as conn:
         cursor = conn.cursor(dictionary=True)
         sql = "UPDATE otp_verifications SET attempts = attempts + 1 WHERE id = %s"
         cursor.execute(sql, (otp_id,))
         conn.commit()
-    finally:
-        conn.close()
 
 
 def mark_verified(otp_id: int) -> None:
-    """
-    Sets verified = TRUE for the given OTP row.
-    """
-    conn = get_connection()
-    try:
+    """Sets verified = TRUE for the given OTP row."""
+    with get_connection() as conn:
         cursor = conn.cursor(dictionary=True)
         sql = "UPDATE otp_verifications SET verified = TRUE WHERE id = %s"
         cursor.execute(sql, (otp_id,))
         conn.commit()
-    finally:
-        conn.close()

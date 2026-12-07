@@ -1,5 +1,4 @@
-
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getAllSchemes } from "@/services/schemeService";
 import { useLanguage } from "@/context/LanguageContext";
 import SchemeCard from "./SchemeCard";
@@ -9,27 +8,27 @@ export default function SchemeList() {
     const { t } = useLanguage();
     const [schemes, setSchemes] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
     const [searchText, setSearchText] = useState("");
     const [category, setCategory] = useState("All");
 
-    useEffect(() => {
-        let isMounted = true;
+    const loadSchemes = useCallback(async () => {
         setLoading(true);
-        getAllSchemes()
-            .then((data) => {
-                if (isMounted) {
-                    setSchemes(Array.isArray(data) ? data : []);
-                }
-            })
-            .catch((err) => {
-                console.error("Error fetching schemes in SchemeList:", err);
-            })
-            .finally(() => {
-                if (isMounted) setLoading(false);
-            });
+        setError("");
+        try {
+            const data = await getAllSchemes({}, { throwOnError: true });
+            setSchemes(Array.isArray(data) ? data : []);
+        } catch (err) {
+            console.error("Error fetching schemes in SchemeList:", err);
+            setError(t('schemes.loadError', 'Unable to load schemes from the database. Please verify the backend is running.'));
+        } finally {
+            setLoading(false);
+        }
+    }, [t]);
 
-        return () => { isMounted = false; };
-    }, []);
+    useEffect(() => {
+        loadSchemes();
+    }, [loadSchemes]);
 
     const categories = ["All", ...new Set(schemes.map(s => s.category).filter(Boolean))];
 
@@ -79,6 +78,15 @@ export default function SchemeList() {
                     </button>
                 )}
             </div>
+
+            {error && (
+                <div role="alert" className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-sm text-rose-800 flex items-center justify-between">
+                    <span>{error}</span>
+                    <button type="button" onClick={loadSchemes} className="font-semibold underline ml-3 cursor-pointer">
+                        {t('common.retry', 'Retry')}
+                    </button>
+                </div>
+            )}
 
             {loading ? (
                 <div className="py-12 text-center text-sm text-gray-500">

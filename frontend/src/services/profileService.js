@@ -2,9 +2,8 @@
  * profileService.js
  *
  * Citizen profile management service with multi-user isolation.
- * Persists profile data under user-specific storage keys (yojsetu_profile_{userId})
- * and synchronizes with ProfileContext.
- * Never accesses global or other users' storage keys.
+ * Persists profile data in PostgreSQL via FastAPI (`/profile/me`) and maintains
+ * a user-scoped cache (`yojsetu_profile_{userId}`) synchronized with ProfileContext.
  */
 import { EMPTY_PROFILE } from '../utils/profileUtils.js';
 import api from './api.js';
@@ -13,7 +12,8 @@ import {
   getCurrentUserId,
   getStorage,
   PROFILE_UPDATED_EVENT,
-  isValidUserId
+  TOKEN_KEY,
+  isValidUserId,
 } from '../utils/storage.js';
 
 export { EMPTY_PROFILE, PROFILE_UPDATED_EVENT };
@@ -24,45 +24,47 @@ export const getProfile = async (userId) => {
     return { ...EMPTY_PROFILE };
   }
 
-  // Attempt backend retrieval if authenticated
-  try {
-    const storage = getStorage();
-    const token = storage?.getItem?.('yojsetu_token');
-    if (token) {
+  const storage = getStorage();
+  const token = storage?.getItem?.(TOKEN_KEY);
+  const currentUserId = getCurrentUserId();
+  const matchesCurrentSession = currentUserId === null || String(activeUserId) === String(currentUserId);
+
+  if (token && matchesCurrentSession) {
+    try {
       const response = await api.get('/profile/me');
       if (
         response?.data &&
         !Array.isArray(response.data) &&
-        typeof response.data === 'object' &&
-        (response.data.full_name !== undefined || response.data.state !== undefined)
-      ) {
-        const backendProfile = { ...EMPTY_PROFILE, ...response.data };
-        const storageKey = getProfileStorageKey(activeUserId);
-        if (storage && storageKey) {
-          const saved = storage.getItem(storageKey);
-          const step = saved ? JSON.parse(saved).step ?? 1 : 1;
-          storage.setItem(storageKey, JSON.stringify({ profile: backendProfile, step }));
-        }
-        return backendProfile;
-      }
-    }
-  } catch (err) {
-    // Offline / fallback to local cache
-  }
-
+            typeof response.data === 'object'
+          ) {
+  const backendProfile = { ...EMPTY_PROFILE, ...response.data };
   const storageKey = getProfileStorageKey(activeUserId);
-  if (!storageKey) {
-    return { ...EMPTY_PROFILE };
+  if (storage && storageKey) {
+    const saved = storage.getItem(storageKey);
+    const step = saved ? JSON.parse(saved).step ?? 1 : 1;
+    storage.setItem(storageKey, JSON.stringify({ profile: backendProfile, step }));
   }
+  return backendProfile;
+}
+throw new Error('Backend profile endpoint returned an invalid response.');
+        } catch (err) {
+  const detail = err?.response?.data?.detail;
+  throw new Error(detail || err?.message || 'Unable to load profile from the server.');
+}
+      }
 
-  const storage = getStorage();
-  if (!storage) throw new Error('Profile storage is unavailable.');
+const storageKey = getProfileStorageKey(activeUserId);
+if (!storageKey) {
+  return { ...EMPTY_PROFILE };
+}
 
-  const saved = storage.getItem(storageKey);
-  if (!saved) return { ...EMPTY_PROFILE };
-  const parsed = JSON.parse(saved);
-  return parsed?.profile ? { ...EMPTY_PROFILE, ...parsed.profile } : { ...EMPTY_PROFILE };
-};
+if (!storage) throw new Error('Profile storage is unavailable.');
+
+const saved = storage.getItem(storageKey);
+if (!saved) return { ...EMPTY_PROFILE };
+const parsed = JSON.parse(saved);
+return parsed?.profile ? { ...EMPTY_PROFILE, ...parsed.profile } : { ...EMPTY_PROFILE };
+    };
 
 export const updateProfile = async (updatedData, userId) => {
   const activeUserId = userId ?? getCurrentUserId();
@@ -97,8 +99,10 @@ export const saveProfileProgress = async (updatedData, step, userId) => {
     if (!savedData || typeof savedData !== 'object' || Array.isArray(savedData)) {
       throw new Error(`Cannot save onboarding progress: Invalid saved data for user "${activeUserId}".`);
     }
-    if (savedData.profile !== undefined &&
-      (!savedData.profile || typeof savedData.profile !== 'object' || Array.isArray(savedData.profile))) {
+    if (
+      savedData.profile !== undefined &&
+      (!savedData.profile || typeof savedData.profile !== 'object' || Array.isArray(savedData.profile))
+    ) {
       throw new Error(`Cannot save onboarding progress: Invalid saved profile for user "${activeUserId}".`);
     }
   }
@@ -114,22 +118,26 @@ export const saveProfileProgress = async (updatedData, step, userId) => {
     ...(savedData.profile || {}),
     ...updatedData,
   };
-  storage.setItem(storageKey, JSON.stringify({ profile, step: resolvedStep }));
 
-  // Synchronize to backend database
-  try {
-    const token = storage?.getItem?.('yojsetu_token');
-    if (token) {
-      await api.put('/profile/me', profile);
+  // Persist to PostgreSQL backend when authenticated as the active session user
+  const token = storage?.getItem?.(TOKEN_KEY);
+  const currentUserId = getCurrentUserId();
+  const matchesCurrentSession = currentUserId === null || String(activeUserId) === String(currentUserId);
+  if (token && matchesCurrentSession) {
+    const response = await api.put('/profile/me', profile);
+    if (response?.data?.profile && typeof response.data.profile === 'object') {
+      Object.assign(profile, response.data.profile);
     }
-  } catch (err) {
-    // Persistent backend sync will retry on next session
   }
 
+  storage.setItem(storageKey, JSON.stringify({ profile, step: resolvedStep }));
+
   if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(PROFILE_UPDATED_EVENT, {
-      detail: { userId: activeUserId, profile, step: resolvedStep }
-    }));
+    window.dispatchEvent(
+      new CustomEvent(PROFILE_UPDATED_EVENT, {
+        detail: { userId: activeUserId, profile, step: resolvedStep },
+      })
+    );
   }
 
   return { profile, step: resolvedStep };
@@ -148,9 +156,11 @@ export const clearProfile = async (userId) => {
   if (!storage) throw new Error('Profile storage is unavailable.');
   storage.removeItem(storageKey);
   if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(PROFILE_UPDATED_EVENT, {
-      detail: { userId: activeUserId, profile: null, step: 1 }
-    }));
+    window.dispatchEvent(
+      new CustomEvent(PROFILE_UPDATED_EVENT, {
+        detail: { userId: activeUserId, profile: null, step: 1 },
+      })
+    );
   }
 
   return { ...EMPTY_PROFILE };

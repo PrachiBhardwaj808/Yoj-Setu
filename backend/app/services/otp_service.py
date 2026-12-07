@@ -13,6 +13,7 @@ from app.config import (
     OTP_RESEND_COOLDOWN_SECONDS,
     OTP_MAX_ATTEMPTS,
     OTP_DEV_MODE,
+    OTP_HASH_SALT,
 )
 from app.dao import otp_dao
 from app.services import sms_service
@@ -63,9 +64,8 @@ def normalize_to_utc(ts: datetime | str | None) -> datetime:
 
 
 def _hash_otp(phone: str, otp_code: str) -> str:
-    """Hashes the OTP code combined with phone number for secure storage."""
-    salt = "yojsetu_otp_salt_2026"
-    raw = f"{phone}:{otp_code}:{salt}"
+    """Hashes the OTP code combined with phone number and configured salt for secure storage."""
+    raw = f"{phone}:{otp_code}:{OTP_HASH_SALT}"
     return hashlib.sha256(raw.encode('utf-8')).hexdigest()
 
 
