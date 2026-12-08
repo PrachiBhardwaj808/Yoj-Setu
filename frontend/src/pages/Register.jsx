@@ -199,8 +199,8 @@ export default function Register() {
           )}
 
           {devOtpHint && (
-            <div className="bg-blue-50 border border-blue-200 text-[#2563EB] px-4 py-2.5 rounded-xl text-xs font-mono text-center">
-              [DEV OTP CODE]: {devOtpHint}
+            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 text-[#2563EB] dark:text-blue-300 px-4 py-2.5 rounded-xl text-xs font-mono text-center font-semibold">
+              Demo OTP: {devOtpHint}
             </div>
           )}
 

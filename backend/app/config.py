@@ -41,6 +41,10 @@ JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
 
 # OTP Config
+# NOTE: OTP_DEMO_MODE=true is strictly for development/demo use (issues fixed demo OTP 123456
+# without calling external SMS/email providers). Set OTP_DEMO_MODE=false in production.
+OTP_DEMO_MODE: bool = os.getenv("OTP_DEMO_MODE", "true").lower() in ("true", "1", "yes")
+OTP_DEMO_CODE: str = os.getenv("OTP_DEMO_CODE", "123456").strip() or "123456"
 OTP_DEV_MODE: bool = os.getenv("OTP_DEV_MODE", "true").lower() in ("true", "1", "yes")
 OTP_EXPIRY_SECONDS: int = int(os.getenv("OTP_EXPIRY_SECONDS", "300"))
 OTP_RESEND_COOLDOWN_SECONDS: int = int(os.getenv("OTP_RESEND_COOLDOWN_SECONDS", "60"))

@@ -125,7 +125,7 @@ export default function Login() {
       setSuccessMsg(t('auth.otpSent', 'OTP code sent successfully.'));
       if (res.dev_otp) setDevOtpHint(res.dev_otp);
     } catch (err) {
-      setError(err.message || t('auth.loginOtpFailed', 'Failed to send OTP.'));
+      setError(err.response?.data?.detail || err.message || t('auth.loginOtpFailed', 'Failed to send OTP.'));
     } finally {
       setLoading(false);
     }
@@ -145,7 +145,7 @@ export default function Login() {
       await loginWithOTP(phone, fullOtp);
       navigate('/dashboard');
     } catch (err) {
-      setError(err.message || t('auth.invalidOtp', 'Invalid OTP code.'));
+      setError(err.response?.data?.detail || err.message || t('auth.invalidOtp', 'Invalid OTP code.'));
     } finally {
       setLoading(false);
     }
@@ -293,8 +293,8 @@ export default function Login() {
           )}
 
           {devOtpHint && (
-            <div className="bg-blue-50 border border-blue-200 text-[#2563EB] px-4 py-2.5 rounded-xl text-xs font-mono">
-              [DEV OTP]: {devOtpHint}
+            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 text-[#2563EB] dark:text-blue-300 px-4 py-2.5 rounded-xl text-xs font-mono text-center font-semibold">
+              Demo OTP: {devOtpHint}
             </div>
           )}
 
@@ -496,6 +496,11 @@ export default function Login() {
             {/* Step 2: OTP Verification */}
             {forgotStep === 2 && (
               <form onSubmit={handleVerifyForgotOtp} className="space-y-4">
+                {devOtpHint && (
+                  <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 text-[#2563EB] dark:text-blue-300 px-4 py-2 rounded-xl text-xs font-mono text-center font-semibold">
+                    Demo OTP: {devOtpHint}
+                  </div>
+                )}
                 <p className="text-xs text-[#64748B] dark:text-gray-400">
                   {t('auth.enterOtpPrompt', 'Enter the 6-digit code sent to')} {forgotPhone}
                 </p>

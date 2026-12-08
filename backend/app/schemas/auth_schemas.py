@@ -62,6 +62,8 @@ class AuthResponse(BaseModel):
 class GenericResponse(BaseModel):
     message: str
     expires_in: Optional[int] = None
+    cooldown: Optional[int] = None
     verification_token: Optional[str] = None
     reset_token: Optional[str] = None
     dev_otp: Optional[str] = None
+    demo_mode: Optional[bool] = None

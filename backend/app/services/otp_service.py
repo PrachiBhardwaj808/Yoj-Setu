@@ -8,6 +8,7 @@ import hashlib
 import math
 from datetime import datetime, timedelta, timezone
 
+from app import config
 from app.config import (
     OTP_EXPIRY_SECONDS,
     OTP_RESEND_COOLDOWN_SECONDS,
@@ -124,8 +125,14 @@ def generate_and_send_otp(phone: str, purpose: str = "REGISTER") -> dict:
             remaining = max(1, math.ceil(OTP_RESEND_COOLDOWN_SECONDS - elapsed_seconds))
             raise ValueError(f"Please wait {remaining} seconds before requesting a new OTP.")
 
-    # Generate 6-digit cryptographically secure OTP
-    otp_code = str(100000 + secrets.randbelow(900000))
+    # In development/demo mode, use the fixed demo OTP without calling external SMS/email providers.
+    # Backend verification, expiry, and attempt limits still remain strictly enforced.
+    demo_mode = bool(getattr(config, "OTP_DEMO_MODE", False))
+    if demo_mode:
+        otp_code = str(getattr(config, "OTP_DEMO_CODE", "123456") or "123456").strip()
+    else:
+        otp_code = str(100000 + secrets.randbelow(900000))
+
     otp_hash = _hash_otp(formatted_phone, otp_code)
     expires_at = now_utc + timedelta(seconds=OTP_EXPIRY_SECONDS)
 
@@ -138,15 +145,17 @@ def generate_and_send_otp(phone: str, purpose: str = "REGISTER") -> dict:
         created_at=now_utc,
     )
 
-    # Dispatch via SMS service (logs to console in dev mode)
-    sms_service.send_otp(formatted_phone, otp_code, purpose)
+    if not demo_mode:
+        # Dispatch via SMS service only when demo mode is disabled
+        sms_service.send_otp(formatted_phone, otp_code, purpose)
 
     response = {
-        "message": "OTP sent successfully",
+        "message": f"Demo OTP: {otp_code}" if demo_mode else "OTP sent successfully",
         "expires_in": OTP_EXPIRY_SECONDS,
         "cooldown": OTP_RESEND_COOLDOWN_SECONDS,
+        "demo_mode": demo_mode,
     }
-    if OTP_DEV_MODE:
+    if demo_mode or OTP_DEV_MODE:
         response["dev_otp"] = otp_code
     return response
 
