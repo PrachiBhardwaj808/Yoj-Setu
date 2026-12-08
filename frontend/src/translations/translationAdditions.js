@@ -277,5 +277,8 @@ export const TRANSLATION_ADDITIONS = {
   'applications.deleteError': 'Unable to remove this tracked scheme. Please try again.',
   'applications.searchPlaceholder': 'Search tracked schemes...',
   'applications.databaseTrackingNotice': 'These records are saved to your account database for tracking. They are self-reported and do not submit an application or provide official status updates.',
+  'assistant.history': 'Conversations',
+  'assistant.newChat': 'New',
+  'assistant.noHistory': 'Your saved conversations will appear here.',
   'common.remove': 'Remove',
 };

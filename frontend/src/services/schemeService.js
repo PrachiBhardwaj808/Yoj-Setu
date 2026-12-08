@@ -57,3 +57,14 @@ export const getSchemeRecommendations = async (userProfile, userDocuments = [], 
   }
   throw new Error('Backend recommendation endpoint returned an invalid response.');
 };
+
+export const compareSchemes = async (schemeIds) => {
+  if (!Array.isArray(schemeIds) || schemeIds.length < 2) {
+    throw new Error('Select at least 2 schemes to compare.');
+  }
+  const res = await api.post('/schemes/compare', { scheme_ids: schemeIds });
+  if (res?.data && Array.isArray(res.data.schemes)) {
+    return res.data;
+  }
+  throw new Error('Backend scheme comparison endpoint returned an invalid response.');
+};

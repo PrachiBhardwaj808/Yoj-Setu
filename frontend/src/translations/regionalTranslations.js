@@ -4099,6 +4099,9 @@ const UI_TRANSLATION_UPDATES = {
     'applications.searchPlaceholder': 'ट्रैक की गई योजनाएँ खोजें...',
     'applications.databaseTrackingNotice': 'ये रिकॉर्ड ट्रैकिंग के लिए आपके खाते के डेटाबेस में सहेजे जाते हैं। ये स्व-रिपोर्टेड हैं और किसी सरकारी आवेदन को सबमिट नहीं करते।',
     'common.remove': 'हटाएँ',
+    'assistant.history': 'बातचीत',
+    'assistant.newChat': 'नई चैट',
+    'assistant.noHistory': 'आपकी सहेजी गई बातचीत यहाँ दिखाई देगी।',
   },
   pa: {
     'home.schemesLoadError': 'ਸਰਵਰ ਤੋਂ ਸਕੀਮਾਂ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀਆਂ। ਕਿਰਪਾ ਕਰਕੇ ਬੈਕਐਂਡ ਕਨੈਕਸ਼ਨ ਦੀ ਜਾਂਚ ਕਰੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।',
@@ -4110,6 +4113,9 @@ const UI_TRANSLATION_UPDATES = {
     'applications.searchPlaceholder': 'ਟਰੈਕ ਕੀਤੀਆਂ ਸਕੀਮਾਂ ਖੋਜੋ...',
     'applications.databaseTrackingNotice': 'ਇਹ ਰਿਕਾਰਡ ਟਰੈਕਿੰਗ ਲਈ ਤੁਹਾਡੇ ਖਾਤੇ ਦੇ ਡੇਟਾਬੇਸ ਵਿੱਚ ਸੁਰੱਖਿਅਤ ਕੀਤੇ ਜਾਂਦੇ ਹਨ। ਇਹ ਸਵੈ-ਰਿਪੋਰਟ ਕੀਤੇ ਹਨ ਅਤੇ ਸਰਕਾਰੀ ਅਰਜ਼ੀ ਜਮ੍ਹਾਂ ਨਹੀਂ ਕਰਦੇ।',
     'common.remove': 'ਹਟਾਓ',
+    'assistant.history': 'ਗੱਲਬਾਤ',
+    'assistant.newChat': 'ਨਵੀਂ',
+    'assistant.noHistory': 'ਤੁਹਾਡੀਆਂ ਸੁਰੱਖਿਅਤ ਗੱਲਬਾਤਾਂ ਇੱਥੇ ਦਿਖਾਈ ਦੇਣਗੀਆਂ।',
   },
   bn: {
     'home.schemesLoadError': 'সার্ভার থেকে প্রকল্পগুলি লোড করা যায়নি। অনুগ্রহ করে ব্যাকএন্ড সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।',
@@ -4121,6 +4127,9 @@ const UI_TRANSLATION_UPDATES = {
     'applications.searchPlaceholder': 'ট্র্যাক করা প্রকল্প খুঁজুন...',
     'applications.databaseTrackingNotice': 'এই রেকর্ডগুলি ট্র্যাকিংয়ের জন্য আপনার অ্যাকাউন্ট ডেটাবেসে সংরক্ষিত থাকে। এগুলি স্ব-প্রতিবেদিত এবং কোনো সরকারি আবেদন জমা দেয় না।',
     'common.remove': 'সরান',
+    'assistant.history': 'কথোপকথন',
+    'assistant.newChat': 'নতুন',
+    'assistant.noHistory': 'আপনার সংরক্ষিত কথোপকথন এখানে দেখা যাবে।',
   },
   mr: {
     'home.schemesLoadError': 'सर्व्हरवरून योजना लोड होऊ शकल्या नाहीत. कृपया बॅकएंड कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.',
@@ -4132,6 +4141,9 @@ const UI_TRANSLATION_UPDATES = {
     'applications.searchPlaceholder': 'ट्रॅक केलेल्या योजना शोधा...',
     'applications.databaseTrackingNotice': 'ही नोंद ट्रॅकिंगसाठी तुमच्या खात्याच्या डेटाबेसमध्ये जतन केली जाते. ही स्वयं-नोंदवलेली माहिती आहे आणि सरकारी अर्ज सादर करत नाही.',
     'common.remove': 'काढा',
+    'assistant.history': 'संभाषणे',
+    'assistant.newChat': 'नवीन',
+    'assistant.noHistory': 'तुमची जतन केलेली संभाषणे येथे दिसतील.',
   },
   ta: {
     'home.schemesLoadError': 'சேவையகத்திலிருந்து திட்டங்களை ஏற்ற முடியவில்லை. இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.',
@@ -4143,6 +4155,9 @@ const UI_TRANSLATION_UPDATES = {
     'applications.searchPlaceholder': 'கண்காணிக்கும் திட்டங்களைத் தேடுங்கள்...',
     'applications.databaseTrackingNotice': 'இந்தப் பதிவுகள் கண்காணிப்பதற்காக உங்கள் கணக்கு தரவுத்தளத்தில் சேமிக்கப்படுகின்றன. இவை சுய-அறிக்கை செய்யப்பட்டவை; அரசு விண்ணப்பத்தை சமர்ப்பிக்காது.',
     'common.remove': 'அகற்று',
+    'assistant.history': 'உரையாடல்கள்',
+    'assistant.newChat': 'புதியது',
+    'assistant.noHistory': 'உங்கள் சேமிக்கப்பட்ட உரையாடல்கள் இங்கே தோன்றும்.',
   },
   te: {
     'home.schemesLoadError': 'సర్వర్ నుండి పథకాలను లోడ్ చేయడం సాధ్యం కాలేదు. దయచేసి బ్యాకెండ్ కనెక్షన్‌ని తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.',
@@ -4154,6 +4169,9 @@ const UI_TRANSLATION_UPDATES = {
     'applications.searchPlaceholder': 'ట్రాక్ చేసిన పథకాలను శోధించండి...',
     'applications.databaseTrackingNotice': 'ఈ రికార్డులు ట్రాకింగ్ కోసం మీ ఖాతా డేటాబేస్‌లో సేవ్ చేయబడతాయి. ఇవి స్వీయ-నివేదితమైనవి మరియు ప్రభుత్వ దరఖాస్తును సమర్పించవు.',
     'common.remove': 'తొలగించు',
+    'assistant.history': 'సంభాషణలు',
+    'assistant.newChat': 'కొత్తది',
+    'assistant.noHistory': 'మీరు సేవ్ చేసిన సంభాషణలు ఇక్కడ కనిపిస్తాయి.',
   },
   gu: {
     'home.schemesLoadError': 'સર્વર પરથી યોજનાઓ લોડ થઈ શકી નથી. કૃપા કરીને બેકએન્ડ કનેક્શન તપાસો અને ફરી પ્રયાસ કરો.',
@@ -4165,6 +4183,9 @@ const UI_TRANSLATION_UPDATES = {
     'applications.searchPlaceholder': 'ટ્રેક કરેલી યોજનાઓ શોધો...',
     'applications.databaseTrackingNotice': 'આ રેકોર્ડ ટ્રેકિંગ માટે તમારા એકાઉન્ટ ડેટાબેઝમાં સાચવવામાં આવે છે. તે સ્વ-જાહેર કરેલ છે અને સરકારી અરજી સબમિટ કરતી નથી.',
     'common.remove': 'દૂર કરો',
+    'assistant.history': 'વાતચીત',
+    'assistant.newChat': 'નવી',
+    'assistant.noHistory': 'તમારી સાચવેલી વાતચીત અહીં દેખાશે.',
   },
   kn: {
     'home.schemesLoadError': 'ಸರ್ವರ್‌ನಿಂದ ಯೋಜನೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಬ್ಯಾಕ್‌ಎಂಡ್ ಸಂಪರ್ಕವನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
@@ -4176,6 +4197,9 @@ const UI_TRANSLATION_UPDATES = {
     'applications.searchPlaceholder': 'ಟ್ರ್ಯಾಕ್ ಮಾಡಿದ ಯೋಜನೆಗಳನ್ನು ಹುಡುಕಿ...',
     'applications.databaseTrackingNotice': 'ಈ ದಾಖಲೆಗಳನ್ನು ಟ್ರ್ಯಾಕಿಂಗ್‌ಗಾಗಿ ನಿಮ್ಮ ಖಾತೆಯ ಡೇಟಾಬೇಸ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗುತ್ತದೆ. ಇವು ಸ್ವಯಂ-ವರದಿಯಾಗಿವೆ ಮತ್ತು ಸರ್ಕಾರಿ ಅರ್ಜಿಯನ್ನು ಸಲ್ಲಿಸುವುದಿಲ್ಲ.',
     'common.remove': 'ತೆಗೆದುಹಾಕಿ',
+    'assistant.history': 'ಸಂಭಾಷಣೆಗಳು',
+    'assistant.newChat': 'ಹೊಸದು',
+    'assistant.noHistory': 'ನಿಮ್ಮ ಉಳಿಸಿದ ಸಂಭಾಷಣೆಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
   },
   ml: {
     'home.schemesLoadError': 'സെർവറിൽ നിന്ന് പദ്ധതികൾ ലോഡ് ചെയ്യാനായില്ല. ബാക്കെൻഡ് കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.',
@@ -4187,6 +4211,9 @@ const UI_TRANSLATION_UPDATES = {
     'applications.searchPlaceholder': 'ട്രാക്ക് ചെയ്ത പദ്ധതികൾ തിരയുക...',
     'applications.databaseTrackingNotice': 'ഈ വിവരങ്ങൾ ട്രാക്കിംഗിനായി നിങ്ങളുടെ അക്കൗണ്ട് ഡാറ്റാബേസിൽ സംരക്ഷിക്കുന്നു. ഇവ സ്വയം രേഖപ്പെടുത്തിയവയാണ്; ഔദ്യോഗിക അപേക്ഷ സമർപ്പിക്കുന്നില്ല.',
     'common.remove': 'നീക്കം ചെയ്യുക',
+    'assistant.history': 'സംഭാഷണങ്ങൾ',
+    'assistant.newChat': 'പുതിയത്',
+    'assistant.noHistory': 'നിങ്ങൾ സംരക്ഷിച്ച സംഭാഷണങ്ങൾ ഇവിടെ കാണാം.',
   },
 };
 

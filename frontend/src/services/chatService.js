@@ -4,25 +4,28 @@
 import api from './api.js';
 
 /**
- * Sends a user message to the backend assistant endpoint and returns its reply.
+ * Sends a user message to the backend assistant endpoint and returns the full structured payload.
  */
-export async function sendMessage(text, language = 'en', history = undefined) {
+export async function sendChatMessage(text, language = 'en', options = {}) {
   const query = String(text || '').trim();
   if (!query) {
-    return 'Enter a question about a scheme in the catalogue.';
+    return { reply: 'Enter a question about a scheme in the catalogue.', matched_schemes: [], conversation_id: null };
   }
 
   try {
     const payload = { message: query, language };
-    if (Array.isArray(history) && history.length > 0) {
-      payload.history = history.slice(-10).map((m) => ({
+    if (options.conversationId) {
+      payload.conversation_id = options.conversationId;
+    }
+    if (Array.isArray(options.history) && options.history.length > 0) {
+      payload.history = options.history.slice(-10).map((m) => ({
         role: m.sender === 'user' ? 'user' : 'assistant',
         text: m.text,
       }));
     }
     const res = await api.post('/api/assistant/chat', payload);
     if (res?.data?.reply) {
-      return res.data.reply;
+      return res.data;
     }
   } catch (err) {
     const detail = err?.response?.data?.detail;
@@ -32,6 +35,29 @@ export async function sendMessage(text, language = 'en', history = undefined) {
   }
 
   throw new Error('The scheme assistant returned an empty response. Please try again.');
+}
+
+/**
+ * Backward-compatible wrapper returning only the assistant reply string.
+ */
+export async function sendMessage(text, language = 'en', history = undefined) {
+  const data = await sendChatMessage(text, language, { history });
+  return data.reply;
+}
+
+export async function getConversations() {
+  const res = await api.get('/api/assistant/conversations');
+  return Array.isArray(res?.data) ? res.data : [];
+}
+
+export async function getConversationDetail(conversationId) {
+  const res = await api.get(`/api/assistant/conversations/${encodeURIComponent(conversationId)}`);
+  return res.data;
+}
+
+export async function deleteConversation(conversationId) {
+  const res = await api.delete(`/api/assistant/conversations/${encodeURIComponent(conversationId)}`);
+  return res.data;
 }
 
 export const MULTILINGUAL_SUGGESTIONS = {
