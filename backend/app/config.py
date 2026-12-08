@@ -56,4 +56,6 @@ SMS_SENDER_ID: str = os.getenv("SMS_SENDER_ID", "")
 SCHEME_PROVIDER: str = os.getenv("SCHEME_PROVIDER", "mock")
 DOCUMENT_PROVIDER: str = os.getenv("DOCUMENT_PROVIDER", "mock")
 SUBMISSION_PROVIDER: str = os.getenv("SUBMISSION_PROVIDER", "mock")
-AI_PROVIDER: str = os.getenv("AI_PROVIDER", "mock")
+AI_PROVIDER: str = os.getenv("AI_PROVIDER", "mock").strip().lower()
+GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
