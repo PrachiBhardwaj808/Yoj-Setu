@@ -2,25 +2,215 @@
 #
 # Provider architecture separating Official Government APIs from Mock Development Providers.
 
+import logging
 from abc import ABC, abstractmethod
-from app.config import SCHEME_PROVIDER
+from typing import Any, Dict, List, Optional
+
+import httpx
+
+from app import config
+
+logger = logging.getLogger(__name__)
 
 
 class BaseSchemeProvider(ABC):
     """Abstract base class for government scheme providers."""
 
     @abstractmethod
-    def fetch_all_schemes() -> list[dict]:
+    def fetch_all_schemes(self) -> list[dict]:
         """Fetches raw scheme records with metadata, rules, and documents."""
         pass
 
 
 class OfficialSchemeProvider(BaseSchemeProvider):
-    """Production provider consuming verified official government APIs/data sources (MyScheme / India.gov.in)."""
+    """
+    Production provider consuming the authorized official myScheme versioned APIs:
+    - Search API (`GET {base}/search/v6/schemes` with pagination `from` & `size`, `lang=en`)
+    - Schemes Detail API (`GET {base}/schemes/v6/public/schemes/{slug}?lang=en`)
+    Requires `x-api-key` header configured in backend/.env (`MYSCHEME_API_KEY`).
+    """
+
+    def __init__(
+        self,
+        base_url: Optional[str] = None,
+        api_key: Optional[str] = None,
+        timeout_seconds: float = 15.0,
+        page_size: int = 50,
+        max_pages: int = 20,
+    ):
+        self.base_url = (base_url or config.MYSCHEME_API_BASE_URL).rstrip("/")
+        self.api_key = (api_key if api_key is not None else config.MYSCHEME_API_KEY).strip()
+        self.timeout_seconds = timeout_seconds
+        self.page_size = page_size
+        self.max_pages = max_pages
+
+    def _headers(self) -> Dict[str, str]:
+        return {
+            "x-api-key": self.api_key,
+            "Accept": "application/json",
+        }
+
+    def _normalize_scheme_item(self, item: Dict[str, Any], detail: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+        fields = item.get("fields") if isinstance(item.get("fields"), dict) else item
+        detail_data = (detail or {}).get("data") if isinstance((detail or {}).get("data"), dict) else (detail or {})
+        en_detail = detail_data.get("en") if isinstance(detail_data.get("en"), dict) else detail_data
+        basic = en_detail.get("basicDetails") if isinstance(en_detail.get("basicDetails"), dict) else en_detail
+        content = en_detail.get("schemeContent") if isinstance(en_detail.get("schemeContent"), dict) else en_detail
+
+        slug = str(
+            fields.get("slug")
+            or item.get("slug")
+            or detail_data.get("slug")
+            or fields.get("schemeId")
+            or item.get("id")
+            or ""
+        ).strip()
+        name = str(
+            basic.get("schemeName")
+            or fields.get("schemeName")
+            or fields.get("name")
+            or ""
+        ).strip()
+        if not slug or not name:
+            return None
+
+        ext_id = f"MYSCHEME-{slug}" if not slug.upper().startswith(("SCH-", "MYSCHEME-")) else slug
+        category_raw = basic.get("schemeCategory") or fields.get("schemeCategory") or fields.get("category") or "General"
+        if isinstance(category_raw, list) and category_raw:
+            first_cat = category_raw[0]
+            category = str(first_cat.get("categoryName") if isinstance(first_cat, dict) else first_cat)
+        else:
+            category = str(category_raw)
+
+        ministry = basic.get("nodalMinistryName") or fields.get("nodalMinistryName") or fields.get("department") or "Government of India"
+        if isinstance(ministry, dict):
+            ministry = ministry.get("label") or ministry.get("name") or "Government of India"
+
+        level = basic.get("level") or fields.get("level") or "Central"
+        if isinstance(level, dict):
+            level = level.get("label") or "Central"
+
+        state = fields.get("state") or basic.get("state") or "All India"
+        if isinstance(state, list):
+            state = ", ".join(str(s.get("label") if isinstance(s, dict) else s) for s in state[:3]) or "All India"
+        elif isinstance(state, dict):
+            state = state.get("label") or "All India"
+
+        description = str(
+            content.get("briefDescription")
+            or fields.get("briefDescription")
+            or fields.get("description")
+            or ""
+        ).strip()
+        benefits = str(
+            content.get("benefits")
+            or fields.get("benefits")
+            or description[:180]
+        ).strip()
+
+        portal_url = f"https://www.myscheme.gov.in/schemes/{slug}"
+        app_url = str(
+            content.get("applicationUrl")
+            or basic.get("officialPortalUrl")
+            or portal_url
+        ).strip()
+
+        # Extract structured documents if present
+        docs: List[Dict[str, Any]] = []
+        raw_docs = en_detail.get("documents_required") or detail_data.get("documents") or []
+        if isinstance(raw_docs, list):
+            for d in raw_docs:
+                if isinstance(d, dict) and d.get("documentName"):
+                    docs.append({
+                        "document_name": str(d["documentName"]).strip(),
+                        "is_mandatory": bool(d.get("isMandatory", True)),
+                        "description": str(d.get("description") or "").strip(),
+                    })
+                elif isinstance(d, str) and d.strip():
+                    docs.append({"document_name": d.strip(), "is_mandatory": True, "description": ""})
+
+        return {
+            "external_scheme_id": ext_id,
+            "name": name,
+            "description": description or name,
+            "benefits": benefits or "See official myScheme portal for benefit details.",
+            "category": category,
+            "government_level": str(level),
+            "state": str(state),
+            "department": str(ministry),
+            "source_url": portal_url,
+            "source_name": "myScheme Official API",
+            "application_url": app_url,
+            "application_method": "Online",
+            "status": "Active",
+            "rules": [],
+            "documents": docs,
+        }
+
+    def fetch_scheme_details(self, client: httpx.Client, slug: str) -> Optional[Dict[str, Any]]:
+        try:
+            resp = client.get(
+                f"{self.base_url}/schemes/v6/public/schemes/{slug}",
+                params={"lang": "en"},
+                headers=self._headers(),
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                return data if isinstance(data, dict) else None
+        except Exception as exc:
+            logger.warning("Failed to fetch myScheme details for '%s': %s", slug, exc)
+        return None
 
     def fetch_all_schemes(self) -> list[dict]:
-        # Placeholder for production government API integration (e.g. https://api.myscheme.gov.in/v1/schemes)
-        raise NotImplementedError("Official Government Scheme API credentials not configured. Switch to SCHEME_PROVIDER=mock for development.")
+        if not self.api_key:
+            raise RuntimeError(
+                "Official myScheme API key (MYSCHEME_API_KEY) is not configured in backend/.env. "
+                "Register on API Setu / myScheme and set MYSCHEME_API_KEY, or use SCHEME_PROVIDER=mock for development."
+            )
+
+        collected: List[Dict[str, Any]] = []
+        seen_ids = set()
+
+        with httpx.Client(timeout=self.timeout_seconds) as client:
+            for page in range(self.max_pages):
+                offset = page * self.page_size
+                resp = client.get(
+                    f"{self.base_url}/search/v6/schemes",
+                    params={"lang": "en", "from": offset, "size": self.page_size},
+                    headers=self._headers(),
+                )
+                if resp.status_code in (401, 403):
+                    raise RuntimeError("myScheme API rejected authorization credentials (401/403). Verify MYSCHEME_API_KEY.")
+                resp.raise_for_status()
+
+                payload = resp.json()
+                if not isinstance(payload, dict):
+                    raise ValueError("Invalid myScheme API response: expected JSON object.")
+
+                data_node = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+                items = (
+                    data_node.get("hits", {}).get("items")
+                    if isinstance(data_node.get("hits"), dict)
+                    else data_node.get("schemes") or data_node.get("items") or []
+                )
+                if not isinstance(items, list) or not items:
+                    break
+
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    fields = item.get("fields") if isinstance(item.get("fields"), dict) else item
+                    slug = str(fields.get("slug") or item.get("slug") or "").strip()
+                    detail = self.fetch_scheme_details(client, slug) if slug else None
+                    normalized = self._normalize_scheme_item(item, detail=detail)
+                    if normalized and normalized["external_scheme_id"] not in seen_ids:
+                        seen_ids.add(normalized["external_scheme_id"])
+                        collected.append(normalized)
+
+                if len(items) < self.page_size:
+                    break
+
+        return collected
 
 
 class MockSchemeProvider(BaseSchemeProvider):
@@ -177,6 +367,6 @@ class MockSchemeProvider(BaseSchemeProvider):
 
 def get_scheme_provider() -> BaseSchemeProvider:
     """Factory function returning active scheme provider based on environment setting."""
-    if SCHEME_PROVIDER == "official":
+    if (config.SCHEME_PROVIDER or "mock").strip().lower() == "official":
         return OfficialSchemeProvider()
     return MockSchemeProvider()

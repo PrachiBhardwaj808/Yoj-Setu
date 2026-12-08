@@ -53,7 +53,11 @@ SMS_API_KEY: str = os.getenv("SMS_API_KEY", "")
 SMS_SENDER_ID: str = os.getenv("SMS_SENDER_ID", "")
 
 # Scheme & AI Config
-SCHEME_PROVIDER: str = os.getenv("SCHEME_PROVIDER", "mock")
+SCHEME_PROVIDER: str = os.getenv("SCHEME_PROVIDER", "mock").strip().lower()
+MYSCHEME_API_BASE_URL: str = os.getenv("MYSCHEME_API_BASE_URL", "https://api.myscheme.gov.in").strip().rstrip("/")
+MYSCHEME_API_KEY: str = os.getenv("MYSCHEME_API_KEY", "").strip()
+MYSCHEME_SYNC_ENABLED: bool = os.getenv("MYSCHEME_SYNC_ENABLED", "false").lower() in ("true", "1", "yes")
+MYSCHEME_SYNC_INTERVAL_HOURS: int = int(os.getenv("MYSCHEME_SYNC_INTERVAL_HOURS", "24"))
 DOCUMENT_PROVIDER: str = os.getenv("DOCUMENT_PROVIDER", "mock")
 SUBMISSION_PROVIDER: str = os.getenv("SUBMISSION_PROVIDER", "mock")
 AI_PROVIDER: str = os.getenv("AI_PROVIDER", "mock").strip().lower()

@@ -6,10 +6,10 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from pydantic import BaseModel
 
-from app.dao import scheme_dao
-from app.services import auth_service
+from app.dao import scheme_dao, scheme_sync_dao
+from app.services import auth_service, rag_service
 from app.services.profile_normalizer import normalize_profile
-from app.services.scheme_ingestion_service import SchemeIngestionService
+from app.services.scheme_ingestion_service import SchemeIngestionService, sync_schemes
 from app.services.eligibility_engine import EligibilityEngine
 from app.services.recommendation_service import RecommendationService
 from app.schemas.scheme_schemas import SchemeResponse, RecommendationResponse, SchemeDetailResponse
@@ -65,6 +65,40 @@ def get_scheme_stats():
         return scheme_dao.get_scheme_stats()
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to compute scheme statistics: {str(e)}")
+
+
+@router.get("/sync/status")
+def get_sync_status(admin_user: dict = Depends(auth_service.require_admin)):
+    """Administrator-only endpoint returning synchronization history and embedding index status."""
+    try:
+        return scheme_sync_dao.get_sync_status_summary()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to fetch sync status: {str(e)}")
+
+
+@router.post("/sync")
+def trigger_admin_scheme_sync(
+    mark_missing_inactive: bool = Query(False, description="Mark absent schemes from same source as Inactive"),
+    admin_user: dict = Depends(auth_service.require_admin),
+):
+    """Administrator-only manual synchronization from configured scheme provider (myScheme or mock)."""
+    try:
+        return sync_schemes(
+            triggered_by=f"admin:{admin_user['id']}",
+            mark_missing_inactive=mark_missing_inactive,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Scheme synchronization failed: {str(e)}")
+
+
+@router.post("/sync/retry-indexing")
+def retry_embedding_indexing(admin_user: dict = Depends(auth_service.require_admin)):
+    """Administrator-only endpoint to retry LlamaIndex pgvector indexing for unindexed/changed schemes."""
+    try:
+        stats = rag_service.sync_scheme_embeddings()
+        return {"status": "success", "stats": stats}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Embedding indexing failed: {str(e)}")
 
 
 @router.get("/{scheme_id}", response_model=SchemeDetailResponse)
