@@ -2,9 +2,9 @@
 #
 # Production Router for Government Scheme Discovery, Ingestion, Eligibility, and Recommendations.
 
-from typing import List, Optional
+from typing import List, Optional, Union
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.dao import scheme_dao, scheme_sync_dao
 from app.services import auth_service, rag_service
@@ -27,6 +27,10 @@ class RecommendationRequest(BaseModel):
     user_documents: Optional[List[str]] = None
     category: Optional[str] = None
     limit: Optional[int] = 20
+
+
+class CompareSchemesRequest(BaseModel):
+    scheme_ids: List[Union[int, str]] = Field(..., min_length=2, max_length=4)
 
 
 @router.get("", response_model=List[SchemeResponse])
@@ -113,6 +117,81 @@ def get_scheme_by_id(scheme_id: int):
     scheme["rules"] = scheme_dao.get_rules_for_scheme(scheme_id)
     scheme["documents"] = scheme_dao.get_documents_for_scheme(scheme_id)
     return scheme
+
+
+@router.post("/compare")
+def compare_schemes(req: CompareSchemesRequest):
+    """
+    Returns structured factual comparison across 2 to 4 government schemes
+    using verified PostgreSQL scheme, rule, and document records.
+    """
+    resolved_schemes = []
+    seen_ids = set()
+    for ref in req.scheme_ids:
+        scheme = None
+        if isinstance(ref, int) or (isinstance(ref, str) and ref.strip().isdigit()):
+            scheme = scheme_dao.get_scheme_by_id(int(str(ref).strip()))
+        if not scheme and isinstance(ref, str):
+            scheme = scheme_dao.get_scheme_by_external_id(ref.strip())
+        if not scheme:
+            raise HTTPException(status_code=404, detail=f"Scheme '{ref}' not found.")
+        if scheme["id"] not in seen_ids:
+            seen_ids.add(scheme["id"])
+            resolved_schemes.append(scheme)
+
+    if len(resolved_schemes) < 2:
+        raise HTTPException(status_code=400, detail="Please provide at least 2 distinct schemes to compare.")
+
+    ids = [s["id"] for s in resolved_schemes]
+    rules_map = scheme_dao.get_rules_for_schemes(ids)
+    docs_map = scheme_dao.get_documents_for_schemes(ids)
+
+    comparison = []
+    for s in resolved_schemes:
+        sid = s["id"]
+        rules = rules_map.get(sid, [])
+        docs = docs_map.get(sid, [])
+        income_rules = [
+            r.get("raw_condition_text") or f"{r.get('operator')} ₹{r.get('field_value')}"
+            for r in rules
+            if "income" in str(r.get("field_name", "")).lower()
+        ]
+        comparison.append(
+            {
+                "id": sid,
+                "external_scheme_id": s.get("external_scheme_id"),
+                "name": s.get("name"),
+                "category": s.get("category"),
+                "department": s.get("department"),
+                "government_level": s.get("government_level"),
+                "state": s.get("state"),
+                "benefits": s.get("benefits"),
+                "description": s.get("description"),
+                "income_limit": "; ".join(income_rules) if income_rules else "Not specified",
+                "eligibility_rules": [
+                    {
+                        "field_name": r.get("field_name"),
+                        "description": r.get("raw_condition_text") or f"{r.get('field_name')} {r.get('operator')} {r.get('field_value')}",
+                        "is_mandatory": bool(r.get("is_mandatory", True)),
+                    }
+                    for r in rules
+                ],
+                "required_documents": [
+                    {
+                        "document_name": d.get("document_name"),
+                        "is_mandatory": bool(d.get("is_mandatory", True)),
+                        "description": d.get("description", ""),
+                    }
+                    for d in docs
+                ],
+                "application_method": s.get("application_method", "Online"),
+                "application_url": s.get("application_url"),
+                "source_url": s.get("source_url"),
+                "last_updated": str(s.get("last_updated", "")),
+            }
+        )
+
+    return {"count": len(comparison), "schemes": comparison}
 
 
 @router.post("/ingest")

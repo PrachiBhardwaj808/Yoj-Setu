@@ -248,7 +248,7 @@ def test_gemini_rag_answer_grounded_in_retrieved_context_and_missing_info(monkey
         }
     ]
 
-    monkeypatch.setattr(rag_service, "retrieve_relevant_schemes", lambda q: retrieved_mock)
+    monkeypatch.setattr(rag_service, "retrieve_relevant_schemes", lambda q, top_k=None: retrieved_mock)
 
     fake_provider = ai_service.GeminiAIProvider(api_key="fake-key", model_name="gemini-3.5-flash-lite")
     mock_models = MagicMock()
@@ -272,7 +272,7 @@ def test_gemini_rag_answer_grounded_in_retrieved_context_and_missing_info(monkey
     assert "https://pmkisan.gov.in/RegistrationForm.aspx" in sent_contents[-1].parts[0].text
 
     # Test insufficient / missing retrieved information case
-    monkeypatch.setattr(rag_service, "retrieve_relevant_schemes", lambda q: [])
+    monkeypatch.setattr(rag_service, "retrieve_relevant_schemes", lambda q, top_k=None: [])
     mock_models.generate_content.return_value = SimpleNamespace(
         text="I could not find reliable details for this scheme in Yoj-Setu's verified database. Please check https://myscheme.gov.in."
     )
