@@ -57,12 +57,16 @@ export default function Assistant() {
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
 
+    const history = messages
+      .filter((m) => m.id !== 'welcome' && !m.isError)
+      .slice(-10);
+
     setMessages((prev) => [...prev, userMessage]);
     setInputText('');
     setIsLoading(true);
 
     try {
-      const reply = await sendMessage(text, language);
+      const reply = await sendMessage(text, language, history);
       const assistantMessage = {
         id: `assistant_${Date.now()}`,
         sender: 'assistant',

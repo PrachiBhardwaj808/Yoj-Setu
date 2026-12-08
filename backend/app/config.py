@@ -59,3 +59,13 @@ SUBMISSION_PROVIDER: str = os.getenv("SUBMISSION_PROVIDER", "mock")
 AI_PROVIDER: str = os.getenv("AI_PROVIDER", "mock").strip().lower()
 GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
+
+# LlamaIndex RAG & Embedding Config
+EMBEDDING_PROVIDER: str = os.getenv("EMBEDDING_PROVIDER", "huggingface").strip().lower()
+EMBEDDING_MODEL: str = os.getenv(
+    "EMBEDDING_MODEL",
+    "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+).strip()
+EMBEDDING_DIM: int = int(os.getenv("EMBEDDING_DIM", "384"))
+RAG_TOP_K: int = int(os.getenv("RAG_TOP_K", "4"))
+RAG_SCORE_THRESHOLD: float = float(os.getenv("RAG_SCORE_THRESHOLD", "0.25"))

@@ -6,14 +6,21 @@ import api from './api.js';
 /**
  * Sends a user message to the backend assistant endpoint and returns its reply.
  */
-export async function sendMessage(text, language = 'en') {
+export async function sendMessage(text, language = 'en', history = undefined) {
   const query = String(text || '').trim();
   if (!query) {
     return 'Enter a question about a scheme in the catalogue.';
   }
 
   try {
-    const res = await api.post('/api/assistant/chat', { message: query, language });
+    const payload = { message: query, language };
+    if (Array.isArray(history) && history.length > 0) {
+      payload.history = history.slice(-10).map((m) => ({
+        role: m.sender === 'user' ? 'user' : 'assistant',
+        text: m.text,
+      }));
+    }
+    const res = await api.post('/api/assistant/chat', payload);
     if (res?.data?.reply) {
       return res.data.reply;
     }

@@ -20,6 +20,15 @@ def ingest_schemes() -> int:
         scheme_dao.upsert_scheme_with_details(s)
         ingested_count += 1
 
+    # Synchronize LlamaIndex pgvector embeddings for new/updated/inactive schemes
+    try:
+        from app.services import rag_service
+
+        sync_stats = rag_service.sync_scheme_embeddings()
+        print(f"[ingestion] Embedding sync stats: {sync_stats}")
+    except Exception as emb_err:
+        print(f"[ingestion] [WARN] Embedding synchronization deferred: {emb_err}")
+
     print(f"[ingestion] Successfully ingested and synchronized {ingested_count} government schemes.")
     return ingested_count
 
