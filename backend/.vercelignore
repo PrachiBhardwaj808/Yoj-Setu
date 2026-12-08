@@ -1,0 +1,22 @@
+# Virtual environments & caches
+venv/
+.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Tests, local scripts & SQLite snapshots
+tests/
+scripts/
+*.db
+*.sqlite
+*.sqlite3
+requirements-ml.txt

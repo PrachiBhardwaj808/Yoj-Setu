@@ -1,0 +1,7 @@
+# Optional local ML & testing dependencies (NOT for Vercel serverless deployment).
+# Local Hugging Face Sentence Transformers pull PyTorch (~520 MB on Windows, ~4.5+ GB with CUDA on Linux).
+# For Vercel serverless, EMBEDDING_PROVIDER=gemini uses google-genai (~16 MB) instead.
+-r requirements.txt
+llama-index-embeddings-huggingface==0.9.0
+sentence-transformers==6.3.0
+pytest==9.2.0
