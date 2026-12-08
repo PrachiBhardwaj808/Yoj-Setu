@@ -121,6 +121,7 @@ Open `http://localhost:5173`.
 
 ## Documentation Index
 
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — Full-stack system architecture, backend modules, and communication flow
 - [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md) — Complete PostgreSQL schema, columns, constraints, indexes, and ER diagram
 - [`docs/DATABASE_MIGRATIONS.md`](docs/DATABASE_MIGRATIONS.md) — Versioned migration runner, history, and workflow for schema updates
 - [`docs/DBEAVER_SETUP.md`](docs/DBEAVER_SETUP.md) — Connecting DBeaver Community Edition to Supabase PostgreSQL

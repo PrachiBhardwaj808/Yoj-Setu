@@ -24,18 +24,19 @@ Yojsetu addresses these challenges by providing:
 - Lucide React: An icon library providing consistent icons for user interface elements.
 
 ### Backend Stack
-- Python 3: The primary programming language used for server-side logic.
+- Python 3.12+: The primary programming language used for server-side logic.
 - FastAPI: A high-performance web framework for Python used to define RESTful Application Programming Interface (API) endpoints, manage request validation, and handle responses.
 - Uvicorn: An Asynchronous Server Gateway Interface (ASGI) web server used to run the FastAPI application.
 - Pydantic: A data validation and settings management library used by FastAPI to validate incoming JSON payloads and enforce strict schema types.
 - PyJWT: A Python library used to sign and decode JSON Web Tokens (JWT) for user authentication.
-- Passlib and Bcrypt: Security libraries used for one-way cryptographic hashing of user passwords.
+- Bcrypt: Security library used for one-way cryptographic hashing of user passwords.
 
 ### Database and Storage
-- Raw SQL Architecture: The system uses direct SQL queries rather than an Object-Relational Mapper (ORM), keeping queries explicit and lightweight.
-- Dual-Engine Connection Strategy (`app/db.py`):
-  - Primary: MySQL database via the `mysql-connector-python` driver for production setups.
-  - Graceful Fallback: Local SQLite file database (`yojsetu.db`) via Python's built-in `sqlite3` library. If MySQL connection details are not configured or the server is unavailable, the backend automatically operates on SQLite with a compatibility wrapper.
+- Raw SQL Architecture: The system uses direct parameterized SQL queries rather than an Object-Relational Mapper (ORM), keeping queries explicit and lightweight.
+- Centralized PostgreSQL (`app/db.py`):
+  - Hosted on **Supabase PostgreSQL** using `psycopg[binary]` (psycopg3) and `psycopg-pool` (`ConnectionPool`).
+  - Connects via `DATABASE_URL` with `sslmode=require` and Supavisor pooler compatibility (`prepare_threshold=None`).
+  - Versioned SQL migrations (`backend/migrations/*.sql`) managed by `backend/app/migrations.py` and `backend/migrate.py`.
 
 ---
 
@@ -58,11 +59,10 @@ The following diagram illustrates how the frontend, backend, database, and exter
        |
        +---> [ Eligibility Engine & Recommendation Service ]
        |
-       +---> [ Raw SQL Layer / Database Abstraction (app/db.py) ]
+       +---> [ Raw SQL Layer / Connection Pool (app/db.py) ]
                    |
-                   +---> MySQL Server (Default if configured)
-                   |
-                   +---> SQLite File: yojsetu.db (Automatic Fallback)
+                   v  (DATABASE_URL + sslmode=require)
+             [ Centralized Supabase PostgreSQL ]
 ```
 
 ---
@@ -95,10 +95,14 @@ The frontend codebase is located under `frontend/` and follows a modular single-
 - `frontend/src/services/`: Client-side HTTP service modules:
   - `api.js`: Centralized Axios instance with base URL configuration and JWT interceptors.
   - `authService.js`: Authentication calls (login, register, OTP verification).
+  - `profileService.js`: Citizen profile synchronization with backend persistence.
+  - `applicationService.js`: Scheme application tracking synced with backend APIs.
+  - `documentService.js`: User document metadata and verification status API calls.
   - `schemeService.js`: Scheme discovery and recommendation API calls.
-  - `chatService.js`: Assistant query processing and mock advice logic.
+  - `eligibilityService.js`: Single-scheme and multi-scheme eligibility evaluation calls.
+  - `chatService.js`: Assistant query processing wired to `/api/assistant/chat` with local catalog fallback.
   - `bhashiniService.js`: Regional language translation bridge.
-- `frontend/src/translations/`: Localized language dictionaries (`en.js`, `hi.js`, `ta.js`, etc.) providing static translations for user interface text.
+- `frontend/src/translations/`: Localized language dictionaries (`index.js`, `regionalTranslations.js`, `translationAdditions.js`, `translate.js`, `languagePreferences.js`) providing static translations for user interface text across 10 Indian languages.
 
 ---
 
@@ -106,13 +110,18 @@ The frontend codebase is located under `frontend/` and follows a modular single-
 
 The backend codebase is located under `backend/` and follows a layered architecture separating routing, business logic, data access, and schemas:
 
-- `backend/main.py`: The FastAPI application entry point. It registers CORS middleware, includes API routers, and contains the application lifespan handler that executes table Data Definition Language (DDL) statements upon startup.
-- `backend/app/config.py`: Centralized environment configuration loading database credentials, JWT secrets, and service parameters.
-- `backend/app/db.py`: Database connection factory. It attempts to connect to MySQL and automatically falls back to SQLite. It provides `SQLiteDictCursor` and `SQLiteConnectionWrapper` to ensure query compatibility across both database types.
+- `backend/main.py`: The FastAPI application entry point. It registers CORS middleware, mounts API routers under `/api` (plus unprefixed compatibility routes), and executes PostgreSQL connection pool initialization and SQL migrations in the lifespan handler.
+- `backend/app/config.py`: Centralized environment configuration loading `DATABASE_URL`, pool settings, CORS origins, JWT secrets, and service parameters from `backend/.env`.
+- `backend/app/db.py`: PostgreSQL connection pool manager (`psycopg_pool.ConnectionPool`) with `dict_row` cursor support, UTC session enforcement, and health check (`ping_db()`).
+- `backend/app/migrations.py` & `backend/migrate.py`: Versioned raw SQL migration runner executing `backend/migrations/*.sql` with advisory locking and SHA-256 checksum tracking.
 - `backend/app/routers/`: API route controllers handling incoming HTTP requests:
-  - `ping.py`: Health check endpoint (`GET /api/ping`).
-  - `auth.py`: User registration, password login, OTP login, password reset, and authenticated user info (`GET /auth/me`).
-  - `schemes.py`: Scheme retrieval, single scheme eligibility checks, and multi-scheme recommendations.
+  - `ping.py`: Health check endpoints (`GET /api/ping`, `GET /api/health/db`).
+  - `auth.py`: User registration, password login, OTP login, password reset, onboarding completion, and authenticated user info (`GET /api/auth/me`).
+  - `schemes.py`: Scheme retrieval, filtering, search, ingestion, single scheme eligibility checks, and multi-scheme recommendations.
+  - `profile.py`: Authenticated citizen profile CRUD (`GET/PUT/DELETE /api/profile` and `/api/profile/me`).
+  - `applications.py`: Authenticated scheme application tracking (`GET/POST/PUT/PATCH/DELETE /api/applications`).
+  - `documents.py`: Authenticated user document metadata management (`GET/POST/PATCH/DELETE /api/documents`).
+  - `assistant.py`: Conversational Scheme Sathi endpoint (`POST /api/assistant/chat`) with grounded catalog fallback.
 - `backend/app/services/`: Core business logic modules:
   - `auth_service.py`: Password hashing, JWT token generation, and token verification.
   - `otp_service.py`: Six-digit numeric OTP generation, SHA-256 OTP hashing, expiry validation, and rate limiting.
@@ -122,10 +131,13 @@ The backend codebase is located under `backend/` and follows a layered architect
   - `scheme_ingestion_service.py`: Initializes the schemes database from seed catalogs upon first startup.
   - `scheme_provider.py`: Repository of predefined government scheme records and criteria rules.
   - `profile_normalizer.py`: Normalizes diverse user profile inputs (caste names, gender strings, income ranges) into standardized comparison keys.
-- `backend/app/dao/`: Data Access Objects containing direct parameterized SQL queries:
+- `backend/app/dao/`: Data Access Objects containing direct parameterized PostgreSQL SQL queries:
   - `user_dao.py`: CRUD operations for user accounts in the `users` table.
   - `otp_dao.py`: Database tracking of OTP tokens and verification status in `otp_verifications`.
-  - `scheme_dao.py`: Retrieval and storage for `schemes`, `scheme_rules`, and `scheme_documents`.
+  - `scheme_dao.py`: Retrieval, batch fetching, and upsert operations for `schemes`, `scheme_rules`, and `scheme_documents`.
+  - `citizen_profile_dao.py`: User-scoped demographic and JSONB profile persistence in `citizen_profiles`.
+  - `application_dao.py`: User-scoped scheme application tracking in `applications`.
+  - `user_document_dao.py`: User-scoped document metadata and verification tracking in `user_documents`.
 - `backend/app/schemas/`: Pydantic data schemas for request validation and response serialization:
   - `auth_schemas.py`: Schemas for registration, login, phone validation, OTP verification, and user tokens.
   - `scheme_schemas.py`: Schemas for scheme profiles, rules, documents, and recommendation responses.
@@ -135,12 +147,17 @@ The backend codebase is located under `backend/` and follows a layered architect
 ## 6. Database and External Integrations
 
 ### Database Tables
-The application automatically creates five core relational tables if they do not already exist:
-1. `users`: Stores registered citizen accounts, full names, phone numbers, email addresses, password hashes, and verification flags.
-2. `otp_verifications`: Tracks phone numbers, hashed OTP codes, expiry timestamps, attempt counters, and verification state.
+Versioned migrations in `backend/migrations/` manage the core PostgreSQL tables (plus `schema_migrations` tracking):
+1. `users`: Stores registered citizen accounts, full names, normalized phone numbers, email addresses, password hashes, onboarding status, and verification flags.
+2. `otp_verifications`: Tracks phone numbers, hashed OTP codes, UTC expiry timestamps, attempt counters, and verification state.
 3. `schemes`: Stores master information about government schemes, including title, category, government level (Central or State), department, source URL, and application links.
 4. `scheme_rules`: Stores eligibility rules associated with each scheme. Each rule specifies a field name (such as age or income), a comparison operator (`>`, `<`, `==`, `in`), and expected criteria.
 5. `scheme_documents`: Stores required identification and eligibility documents (such as Aadhaar card, income certificate, or ration card) for each scheme.
+6. `citizen_profiles`: Stores user-scoped demographic, income, category, and JSONB profile details used for eligibility computation.
+7. `applications`: Stores user-scoped tracked scheme applications (`planning`, `applied_by_user`), dates, and metadata.
+8. `user_documents`: Stores user-scoped uploaded document metadata, storage paths, and verification status.
+
+See [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md) and [`docs/DATABASE_MIGRATIONS.md`](docs/DATABASE_MIGRATIONS.md) for full details.
 
 ### External Integrations
 - Government Scheme Seed Data: Integrated via `scheme_provider.py` to ingest real-world Central and State government welfare schemes into the platform.
