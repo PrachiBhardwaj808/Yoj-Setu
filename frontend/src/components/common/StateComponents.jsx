@@ -1,4 +1,5 @@
 import { useLanguage } from '@/context/LanguageContext';
+import { AlertTriangleIcon, InboxIcon } from '@/components/common/Icons';
 
 /** LoadingState — consistent loading skeleton for all data-driven pages */
 export function LoadingState({ message, _rows = 4 }) {
@@ -23,15 +24,17 @@ export function ErrorState({ message, onRetry }) {
 
   return (
     <div className="flex flex-col items-center justify-center py-16 gap-4 text-center px-4">
-      <div className="w-14 h-14 rounded-full bg-red-50 flex items-center justify-center text-2xl">⚠️</div>
+      <div className="w-12 h-12 rounded-full bg-red-50 dark:bg-red-900/20 flex items-center justify-center text-red-600 dark:text-red-400">
+        <AlertTriangleIcon className="w-6 h-6" />
+      </div>
       <div>
-        <p className="font-semibold text-gray-800 mb-1">{t('common.errorTitle', 'Oops! An error occurred')}</p>
-        <p className="text-sm text-gray-500 max-w-sm">{displayMsg}</p>
+        <p className="font-semibold text-gray-800 dark:text-slate-100 mb-1">{t('common.errorTitle', 'Unable to load')}</p>
+        <p className="text-sm text-gray-500 dark:text-slate-400 max-w-sm">{displayMsg}</p>
       </div>
       {onRetry && (
         <button
           onClick={onRetry}
-          className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+          className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
         >
           {t('common.tryAgain', 'Try Again')}
         </button>
@@ -41,19 +44,21 @@ export function ErrorState({ message, onRetry }) {
 }
 
 /** EmptyState — no results / empty list placeholder */
-export function EmptyState({ icon = '📭', title, description = '', action }) {
+export function EmptyState({ icon = null, title, description = '', action }) {
   const { t } = useLanguage();
   const displayTitle = title !== undefined ? title : t('common.nothingHere', 'Nothing here yet');
 
   return (
     <div className="flex flex-col items-center justify-center py-16 gap-3 text-center px-4">
-      <div className="text-4xl">{icon}</div>
-      <p className="font-semibold text-gray-800">{displayTitle}</p>
-      {description && <p className="text-sm text-gray-500 max-w-sm">{description}</p>}
+      <div className="w-12 h-12 rounded-full bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-400 dark:text-slate-400">
+        {icon || <InboxIcon className="w-6 h-6" />}
+      </div>
+      <p className="font-semibold text-gray-800 dark:text-slate-100">{displayTitle}</p>
+      {description && <p className="text-sm text-gray-500 dark:text-slate-400 max-w-sm">{description}</p>}
       {action && (
         <button
           onClick={action.onClick}
-          className="mt-2 px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+          className="mt-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
         >
           {action.label}
         </button>

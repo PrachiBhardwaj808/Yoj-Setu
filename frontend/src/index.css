@@ -303,3 +303,41 @@ html.dark ::-webkit-scrollbar-thumb {
   border: 2px solid var(--page-background);
   border-radius: 999px;
 }
+
+@keyframes yojStepEnterForward {
+  0% {
+    opacity: 0;
+    transform: translateX(12px) translateY(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) translateY(0);
+  }
+}
+
+@keyframes yojStepEnterBackward {
+  0% {
+    opacity: 0;
+    transform: translateX(-12px) translateY(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) translateY(0);
+  }
+}
+
+.yoj-step-enter {
+  animation: yojStepEnterForward 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.yoj-step-enter-back {
+  animation: yojStepEnterBackward 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yoj-step-enter,
+  .yoj-step-enter-back {
+    animation: none;
+    transform: none;
+  }
+}

@@ -4,6 +4,7 @@ import { getSchemeById } from "@/services/schemeService";
 import { createApplication, getApplications } from "@/services/applicationService";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { CheckIcon, ChevronLeftIcon, SearchIcon } from "@/components/common/Icons";
 
 export default function SchemeDetailPage() {
     const { t } = useLanguage();
@@ -92,13 +93,14 @@ export default function SchemeDetailPage() {
     if (status === "notfound" || (!scheme && status !== "error")) {
         return (
             <div className="max-w-2xl mx-auto px-4 py-16 text-center">
-                <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto text-xl mb-3">
-                    🔍
+                <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-3">
+                    <SearchIcon className="w-5 h-5" />
                 </div>
                 <h2 className="text-lg font-semibold text-[#0F1B3D] mb-1">{t('schemes.notFound', 'Scheme not found')}</h2>
                 <p className="text-sm text-gray-500 mb-6">{t('schemes.notFoundDesc', 'The requested scheme could not be found or may have been updated.')}</p>
-                <Link to="/schemes" className="inline-block px-5 py-2.5 bg-blue-600 text-white text-xs font-semibold rounded-xl hover:bg-blue-700 transition-colors">
-                    ← {t('schemes.backToCatalog', 'Back to Schemes Catalog')}
+                <Link to="/schemes" className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-blue-600 text-white text-xs font-semibold rounded-xl hover:bg-blue-700 transition-colors">
+                    <ChevronLeftIcon className="w-3.5 h-3.5" />
+                    <span>{t('schemes.backToCatalog', 'Back to Schemes Catalog')}</span>
                 </Link>
             </div>
         );
@@ -113,8 +115,9 @@ export default function SchemeDetailPage() {
                 <p className="text-sm text-gray-500 mb-6">
                     {t('schemes.loadError', 'Please try again later or return to the schemes catalog.')}
                 </p>
-                <Link to="/schemes" className="inline-block px-5 py-2.5 bg-blue-600 text-white text-xs font-semibold rounded-xl hover:bg-blue-700 transition-colors">
-                    ← {t('schemes.backToCatalog', 'Back to Schemes Catalog')}
+                <Link to="/schemes" className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-blue-600 text-white text-xs font-semibold rounded-xl hover:bg-blue-700 transition-colors">
+                    <ChevronLeftIcon className="w-3.5 h-3.5" />
+                    <span>{t('schemes.backToCatalog', 'Back to Schemes Catalog')}</span>
                 </Link>
             </div>
         );
@@ -144,15 +147,39 @@ export default function SchemeDetailPage() {
 
             <div className="bg-white border border-gray-200 rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-block bg-blue-50 text-blue-800 text-xs font-semibold px-3 py-1 rounded-md">
-                        {category}
-                    </span>
+                    <div className="flex items-center gap-2">
+                        <span className="inline-block bg-blue-50 text-blue-800 text-xs font-semibold px-3 py-1 rounded-md">
+                            {category}
+                        </span>
+                        <span className={`inline-block text-xs font-semibold px-2.5 py-1 rounded-md ${
+                            scheme.verification_status === 'verified' && !scheme.is_demo_data
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-amber-50 text-amber-800'
+                        }`}>
+                            {scheme.verification_status === 'verified' && !scheme.is_demo_data
+                                ? 'Verified Ruleset'
+                                : 'Demo / Unverified Ruleset'}
+                        </span>
+                    </div>
                     {scheme.department && (
                         <span className="text-xs text-gray-500">
                             {scheme.department}
                         </span>
                     )}
                 </div>
+
+                {(scheme.trust_note || scheme.source_name || scheme.rule_version) && (
+                    <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-1">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-medium">
+                            {scheme.source_name && <span>Source: {scheme.source_name}</span>}
+                            {scheme.rule_version && <span>Rule Version: {scheme.rule_version}</span>}
+                            {scheme.last_checked_date && (
+                                <span>Last Checked: {String(scheme.last_checked_date).slice(0, 10)}</span>
+                            )}
+                        </div>
+                        {scheme.trust_note && <p className="text-amber-800">{scheme.trust_note}</p>}
+                    </div>
+                )}
 
                 <div>
                     <h1 className="text-2xl sm:text-3xl font-bold text-[#0F1B3D] tracking-tight">{title}</h1>
@@ -178,7 +205,7 @@ export default function SchemeDetailPage() {
                         <ul className="space-y-2">
                             {rules.map((rule, index) => (
                                 <li key={index} className="flex items-start gap-2.5 text-sm text-gray-700">
-                                    <span className="text-emerald-600 font-bold">✓</span>
+                                    <CheckIcon className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
                                     <span>{rule}</span>
                                 </li>
                             ))}

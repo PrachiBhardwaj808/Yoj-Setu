@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/context/ProfileContext';
 import { useLanguage } from '@/context/LanguageContext';
 import LanguageSelector from '@/components/common/LanguageSelector';
+import { ThemeToggleIcon } from '@/components/common/Icons';
 
 const NAV_ITEMS = [
   { to: '/dashboard', labelKey: 'nav.dashboard', defaultLabel: 'Dashboard', icon: HomeIcon },
@@ -144,7 +145,9 @@ function Sidebar({ collapsed, onToggle }) {
           className="w-full flex items-center gap-3 px-2 py-2 rounded-xl text-gray-600 dark:text-blue-200/70 hover:bg-gray-100 dark:hover:bg-white/10 hover:text-gray-900 dark:hover:text-white transition-all text-sm"
           aria-label={t('nav.toggleTheme', 'Toggle theme')}
         >
-          <span className="text-lg">{theme === "dark" ? "☀️" : "🌙"}</span>
+          <span className="w-5 h-5 flex items-center justify-center flex-shrink-0">
+            <ThemeToggleIcon theme={theme} className="w-[18px] h-[18px]" />
+          </span>
           {!collapsed && (
             <span className="font-medium">
               {theme === "dark" ? t('nav.lightMode', 'Light Mode') : t('nav.darkMode', 'Dark Mode')}
@@ -241,7 +244,9 @@ function MobileHeader() {
           aria-label={theme === 'dark' ? t('nav.switchToLightMode', 'Switch to light mode') : t('nav.switchToDarkMode', 'Switch to dark mode')}
           title={theme === 'dark' ? t('nav.switchToLightMode', 'Switch to light mode') : t('nav.switchToDarkMode', 'Switch to dark mode')}
         >
-          <span aria-hidden="true">{theme === 'dark' ? '☀️' : '🌙'}</span>
+          <span className="flex items-center justify-center" aria-hidden="true">
+            <ThemeToggleIcon theme={theme} className="w-5 h-5" />
+          </span>
         </button>
         {isAuthenticated ? (
           <>

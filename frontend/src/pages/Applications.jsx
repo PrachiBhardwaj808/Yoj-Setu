@@ -10,6 +10,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { APPLICATIONS_UPDATED_EVENT } from '@/utils/storage';
 import { getSchemeRouteId } from '@/utils/schemeUtils';
+import { ClipboardListIcon } from '@/components/common/Icons';
 
 const FILTERS = ['all', 'planning', 'applied_by_user'];
 
@@ -186,8 +187,8 @@ export default function Applications() {
         </div>
       ) : filteredApplications.length === 0 ? (
         <div className="bg-white border border-gray-200 rounded-2xl p-10 text-center">
-          <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto text-xl mb-3">
-            📋
+          <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3">
+            <ClipboardListIcon className="w-6 h-6" />
           </div>
           <h2 className="text-base font-semibold text-[#0F1B3D] mb-1">
             {t('applications.noApplications', 'No schemes tracked yet')}

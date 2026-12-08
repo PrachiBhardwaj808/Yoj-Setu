@@ -9,6 +9,7 @@ import {
   getDocuments,
   saveDocumentMetadata,
 } from '@/services/documentService';
+import { ArrowRightIcon, ChevronLeftIcon, ExternalLinkIcon, LightbulbIcon, XIcon } from '@/components/common/Icons';
 
 const DOCUMENT_CATEGORY_KEYS = {
   'Identity Proof': 'documents.identityProof',
@@ -168,9 +169,7 @@ export default function Documents() {
             className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-colors"
           >
             <span>{t('documents.digilockerConnected', 'Open DigiLocker')}</span>
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-            </svg>
+            <ExternalLinkIcon className="w-4 h-4" />
           </a>
         </div>
       </div>
@@ -179,11 +178,12 @@ export default function Documents() {
         <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-sm flex items-center justify-between">
           <span>{t(toastMessage, toastMessage)}</span>
           <button
+            type="button"
             onClick={() => setToastMessage(null)}
             aria-label={t('common.dismiss', 'Dismiss')}
-            className="text-emerald-600 font-bold ml-2 cursor-pointer"
+            className="text-emerald-600 hover:text-emerald-800 ml-2 p-1 rounded cursor-pointer transition-colors"
           >
-            ×
+            <XIcon className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
@@ -305,10 +305,11 @@ export default function Documents() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleResetDocument(doc)}
-                        className="text-[11px] text-gray-400 hover:text-rose-600 px-1.5 py-1 rounded cursor-pointer"
+                        aria-label="Clear saved status"
+                        className="text-gray-400 hover:text-rose-600 p-1 rounded cursor-pointer transition-colors"
                         title="Clear saved status"
                       >
-                        ✕
+                        <XIcon className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>
@@ -356,9 +357,7 @@ export default function Documents() {
                     className="text-xs text-blue-600 hover:text-blue-700 font-semibold inline-flex items-center gap-1"
                   >
                     <span>{t('applications.viewPortal', 'Official Portal')}</span>
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                    </svg>
+                    <ArrowRightIcon className="w-3.5 h-3.5" />
                   </a>
                 </div>
               </div>
@@ -369,8 +368,8 @@ export default function Documents() {
 
       {/* Helpful Guidance */}
       <div className="p-4 bg-blue-50/70 border border-blue-100 rounded-2xl flex items-start gap-3">
-        <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center flex-shrink-0 font-bold text-sm">
-          💡
+        <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center flex-shrink-0">
+          <LightbulbIcon className="w-4 h-4" />
         </div>
         <div>
           <h4 className="text-sm font-bold text-blue-900">{t('documents.digilockerGuidanceTitle', 'DigiLocker guidance')}</h4>
@@ -381,8 +380,9 @@ export default function Documents() {
             )}
           </p>
           <div className="mt-2">
-            <Link to="/schemes" className="text-xs font-bold text-blue-800 hover:underline">
-              ← {t('home.exploreSchemes', 'Browse eligible schemes requiring these documents')}
+            <Link to="/schemes" className="text-xs font-bold text-blue-800 hover:underline inline-flex items-center gap-1">
+              <ChevronLeftIcon className="w-3.5 h-3.5" />
+              <span>{t('home.exploreSchemes', 'Browse eligible schemes requiring these documents')}</span>
             </Link>
           </div>
         </div>

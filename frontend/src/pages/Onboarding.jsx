@@ -6,21 +6,13 @@ import { getCompletedOnboardingSections } from '../utils/profileUtils';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { completeOnboardingFlow } from '../utils/onboardingCompletion';
+import { CheckCircleIcon, CheckIcon } from '../components/common/Icons';
 
 // ─── Outline Icons ────────────────────────────────────────────────────────────
 
-
-function CheckCircleIcon({ className = "w-12 h-12" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="#16A34A" strokeWidth="2">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-    </svg>
-  );
-}
-
 function EditIcon({ className = "w-4 h-4" }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="2">
+    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
     </svg>
   );
@@ -108,11 +100,18 @@ export default function Onboarding() {
   const isOnboardingComplete = Boolean(user?.onboardingComplete || user?.onboarding_complete);
 
   const [step, setStep] = useState(() => isOnboardingComplete ? 8 : onboardingStep || 1);
+  const [transitionDirection, setTransitionDirection] = useState('forward');
   const [formData, setFormData] = useState(profile);
   const [age, setAge] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState(null);
   const saveInProgress = useRef(false);
+
+  useEffect(() => {
+    if (!saveFeedback || saveFeedback.type !== 'success') return undefined;
+    const timer = setTimeout(() => setSaveFeedback(null), 2600);
+    return () => clearTimeout(timer);
+  }, [saveFeedback]);
 
   // Synchronize onboarding form data and step when user or profile changes
   useEffect(() => {
@@ -183,6 +182,20 @@ export default function Onboarding() {
     }
   };
 
+  const scrollToTopIfNeeded = () => {
+    if (typeof window !== 'undefined' && window.scrollY > 24) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const goToStep = (targetStep) => {
+    if (targetStep === step) return;
+    setTransitionDirection(targetStep < step ? 'back' : 'forward');
+    setSaveFeedback(null);
+    setStep(targetStep);
+    scrollToTopIfNeeded();
+  };
+
   const handleNext = async (e) => {
     if (e) e.preventDefault();
     const nextStep = Math.min(7, step + 1);
@@ -191,8 +204,9 @@ export default function Onboarding() {
       'onboarding.progressSaved'
     );
     if (!didSave) return;
+    setTransitionDirection('forward');
     setStep(nextStep);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopIfNeeded();
   };
 
   const handleBack = async () => {
@@ -202,8 +216,9 @@ export default function Onboarding() {
       'onboarding.progressSaved'
     );
     if (!didSave) return;
+    setTransitionDirection('back');
     setStep(prevStep);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopIfNeeded();
   };
 
   const handleSaveLater = async () => {
@@ -220,6 +235,7 @@ export default function Onboarding() {
         markOnboardingComplete,
         onComplete: () => {
           setSaveFeedback(null);
+          setTransitionDirection('forward');
           setStep(8);
         },
       });
@@ -280,9 +296,9 @@ export default function Onboarding() {
 
       {/* Progress Bar */}
       {step <= 6 && (
-        <div className="w-full bg-[#E2E8F0] h-1">
+        <div className="w-full bg-[#E2E8F0] h-1.5 overflow-hidden">
           <div
-            className="bg-[#2563EB] h-1 transition-all duration-300"
+            className="bg-[#2563EB] h-1.5 transition-all duration-300 ease-out"
             style={{ width: `${completionPercent}%` }}
             role="progressbar"
             aria-label={t('onboarding.profileCompletion', 'Profile completion')}
@@ -294,7 +310,53 @@ export default function Onboarding() {
       )}
 
       {/* ─── MAIN CONTENT ────────────────────────────────────────────────────── */}
-      <main className="flex-1 max-w-2xl mx-auto w-full px-6 py-10">
+      <main className="flex-1 max-w-2xl mx-auto w-full px-6 py-8 sm:py-10">
+        {step <= 6 && (
+          <div className="mb-4 min-h-[28px] flex items-center justify-between gap-3">
+            <nav aria-label="Onboarding steps" className="flex items-center gap-1.5">
+              {[1, 2, 3, 4, 5, 6].map((stepIndex) => {
+                const isCurrent = step === stepIndex;
+                const isSectionDone = Boolean(completedSections[stepIndex - 1]);
+                const canJump = stepIndex <= step || isSectionDone;
+                return (
+                  <button
+                    key={stepIndex}
+                    type="button"
+                    disabled={!canJump || isSaving}
+                    onClick={() => canJump && goToStep(stepIndex)}
+                    aria-current={isCurrent ? 'step' : undefined}
+                    aria-label={`Step ${stepIndex}`}
+                    className={`h-7 rounded-full text-xs font-semibold transition-all duration-200 flex items-center justify-center ${
+                      isCurrent
+                        ? 'px-3 bg-[#2563EB] text-white shadow-xs'
+                        : isSectionDone
+                        ? 'w-7 bg-emerald-50 text-[#16A34A] border border-emerald-200 hover:bg-emerald-100 cursor-pointer'
+                        : canJump
+                        ? 'w-7 bg-white text-[#0F1B3D] border border-[#E2E8F0] hover:bg-slate-50 cursor-pointer'
+                        : 'w-7 bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0] opacity-60 cursor-default'
+                    }`}
+                  >
+                    {isCurrent ? stepIndex : isSectionDone ? <CheckIcon className="w-3.5 h-3.5" /> : stepIndex}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="flex justify-end min-w-0">
+              {saveFeedback?.type === 'success' && (
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 transition-opacity duration-200"
+                >
+                  <CheckIcon className="w-3.5 h-3.5 text-[#16A34A]" />
+                  <span>{t(saveFeedback.messageKey)}</span>
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
         {profileError && (
           <div
             role="alert"
@@ -310,19 +372,20 @@ export default function Onboarding() {
             </button>
           </div>
         )}
-        {saveFeedback && (
+        {saveFeedback?.type === 'error' && (
           <div
-            role={saveFeedback.type === 'error' ? 'alert' : 'status'}
-            aria-live={saveFeedback.type === 'error' ? 'assertive' : 'polite'}
-            className={`mb-5 rounded-xl border px-4 py-3 text-sm ${
-              saveFeedback.type === 'error'
-                ? 'border-red-200 bg-red-50 text-red-700'
-                : 'border-emerald-200 bg-emerald-50 text-emerald-800'
-            }`}
+            role="alert"
+            aria-live="assertive"
+            className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
           >
             {t(saveFeedback.messageKey)}
           </div>
         )}
+
+        <div
+          key={step}
+          className={transitionDirection === 'back' ? 'yoj-step-enter-back' : 'yoj-step-enter'}
+        >
         
         {/* ─── STEP 1: PERSONAL INFORMATION ─── */}
         {step === 1 && (
@@ -387,7 +450,10 @@ export default function Onboarding() {
                     value={formData.phone}
                     className="w-full px-3.5 py-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm text-[#64748B] cursor-not-allowed"
                   />
-                  <span className="text-[11px] text-[#16A34A] mt-1 inline-block">✓ {t('onboarding.verifiedMobile', 'Verified mobile number')}</span>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-[#16A34A] mt-1">
+                    <CheckIcon className="w-3.5 h-3.5" />
+                    <span>{t('onboarding.verifiedMobile', 'Verified mobile number')}</span>
+                  </span>
                 </div>
 
                 <div>
@@ -837,39 +903,44 @@ export default function Onboarding() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
                 <div>
                   <label className="block text-xs font-medium text-[#111827] mb-1">{t('onboarding.seniorCitizen', 'Senior Citizen (60+)')}</label>
-                  <select
-                    value={formData.senior_citizen_in_household}
-                    onChange={(e) => handleChange('senior_citizen_in_household', e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-xl text-xs"
-                  >
-                    <option value="No">{t('onboarding.no', 'No')}</option>
-                    <option value="Yes">{t('onboarding.yes', 'Yes')}</option>
-                  </select>
-                </div>
+                    <select
+                      value={formData.senior_citizen_in_household}
+                      onChange={(e) => handleChange('senior_citizen_in_household', e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-xl text-xs"
+                    >
+                      <option value="">{t('onboarding.selectStatus', 'Select status')}</option>
+                      <option value="No">{t('onboarding.no', 'No')}</option>
+                      <option value="Yes">{t('onboarding.yes', 'Yes')}</option>
+                      <option value="Not sure">{t('onboarding.notSure', 'Not sure')}</option>
+                    </select>
+                  </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-[#111827] mb-1">{t('onboarding.personWithDisability', 'Person with Disability')}</label>
-                  <select
-                    value={formData.disability_in_household}
-                    onChange={(e) => handleChange('disability_in_household', e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-xl text-xs"
-                  >
-                    <option value="No">{t('onboarding.no', 'No')}</option>
-                    <option value="Yes">{t('onboarding.yes', 'Yes')}</option>
-                  </select>
-                </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#111827] mb-1">{t('onboarding.personWithDisability', 'Person with Disability')}</label>
+                    <select
+                      value={formData.disability_in_household}
+                      onChange={(e) => handleChange('disability_in_household', e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-xl text-xs"
+                    >
+                      <option value="">{t('onboarding.selectStatus', 'Select status')}</option>
+                      <option value="No">{t('onboarding.no', 'No')}</option>
+                      <option value="Yes">{t('onboarding.yes', 'Yes')}</option>
+                      <option value="Not sure">{t('onboarding.notSure', 'Not sure')}</option>
+                    </select>
+                  </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-[#111827] mb-1">{t('onboarding.pregnantWoman', 'Pregnant Woman')}</label>
-                  <select
-                    value={formData.pregnant_woman_in_household}
-                    onChange={(e) => handleChange('pregnant_woman_in_household', e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-xl text-xs"
-                  >
-                    <option value="No">{t('onboarding.no', 'No')}</option>
-                    <option value="Yes">{t('onboarding.yes', 'Yes')}</option>
-                    <option value="Prefer not to say">{t('onboarding.preferNotToSay', 'Prefer not to say')}</option>
-                  </select>
+                  <div>
+                    <label className="block text-xs font-medium text-[#111827] mb-1">{t('onboarding.pregnantWoman', 'Pregnant Woman')}</label>
+                    <select
+                      value={formData.pregnant_woman_in_household}
+                      onChange={(e) => handleChange('pregnant_woman_in_household', e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-[#E2E8F0] rounded-xl text-xs"
+                    >
+                      <option value="">{t('onboarding.selectStatus', 'Select status')}</option>
+                      <option value="No">{t('onboarding.no', 'No')}</option>
+                      <option value="Yes">{t('onboarding.yes', 'Yes')}</option>
+                      <option value="Prefer not to say">{t('onboarding.preferNotToSay', 'Prefer not to say')}</option>
+                    </select>
                 </div>
               </div>
 
@@ -892,16 +963,17 @@ export default function Onboarding() {
 
                 <div>
                   <label className="block text-xs font-medium text-[#111827] mb-1.5">{t('onboarding.cookingFuel', 'Cooking Fuel')}</label>
-                  <select
-                    value={formData.cooking_fuel}
-                    onChange={(e) => handleChange('cooking_fuel', e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border border-[#E2E8F0] rounded-xl text-sm focus:outline-none focus:border-[#2563EB]"
-                  >
-                    <option value="LPG">{t('onboarding.lpg', 'LPG')}</option>
-                    <option value="Electric">{t('onboarding.electric', 'Electric')}</option>
-                    <option value="Biomass/Wood">{t('onboarding.biomassWood', 'Biomass/Wood')}</option>
-                    <option value="Other">{t('onboarding.other', 'Other')}</option>
-                  </select>
+                    <select
+                      value={formData.cooking_fuel}
+                      onChange={(e) => handleChange('cooking_fuel', e.target.value)}
+                      className="w-full px-3.5 py-2.5 bg-white border border-[#E2E8F0] rounded-xl text-sm focus:outline-none focus:border-[#2563EB]"
+                    >
+                      <option value="">{t('onboarding.selectStatus', 'Select status')}</option>
+                      <option value="LPG">{t('onboarding.lpg', 'LPG')}</option>
+                      <option value="Electric">{t('onboarding.electric', 'Electric')}</option>
+                      <option value="Biomass/Wood">{t('onboarding.biomassWood', 'Biomass/Wood')}</option>
+                      <option value="Other">{t('onboarding.other', 'Other')}</option>
+                    </select>
                 </div>
               </div>
 
@@ -947,6 +1019,7 @@ export default function Onboarding() {
                       <option value="">{t('onboarding.selectStatus', 'Select status')}</option>
                       <option value="Yes">{t('onboarding.yes', 'Yes')}</option>
                       <option value="No">{t('onboarding.no', 'No')}</option>
+                      <option value="Not sure">{t('onboarding.notSure', 'Not sure')}</option>
                     </select>
                   </div>
 
@@ -960,6 +1033,7 @@ export default function Onboarding() {
                       <option value="">{t('onboarding.selectStatus', 'Select status')}</option>
                       <option value="Yes">{t('onboarding.yes', 'Yes')}</option>
                       <option value="No">{t('onboarding.no', 'No')}</option>
+                      <option value="Not sure">{t('onboarding.notSure', 'Not sure')}</option>
                     </select>
                   </div>
 
@@ -973,6 +1047,7 @@ export default function Onboarding() {
                       <option value="">{t('onboarding.selectStatus', 'Select status')}</option>
                       <option value="Yes">{t('onboarding.yes', 'Yes')}</option>
                       <option value="No">{t('onboarding.no', 'No')}</option>
+                      <option value="Not sure">{t('onboarding.notSure', 'Not sure')}</option>
                     </select>
                   </div>
 
@@ -983,6 +1058,7 @@ export default function Onboarding() {
                       onChange={(e) => handleChange('has_income_certificate', e.target.value)}
                       className="w-full px-2.5 py-1.5 bg-white border border-[#E2E8F0] rounded-lg"
                     >
+                      <option value="">{t('onboarding.selectStatus', 'Select status')}</option>
                       <option value="Yes">{t('onboarding.yes', 'Yes')}</option>
                       <option value="No">{t('onboarding.no', 'No')}</option>
                       <option value="Not sure">{t('onboarding.notSure', 'Not sure')}</option>
@@ -1070,7 +1146,7 @@ export default function Onboarding() {
                     {displayProfileValue(formData.full_name)} · {t('onboarding.age', 'Age: {age}', { age: formData.age || 'N/A' })} · {displayProfileValue(formData.gender)} · {formData.phone}
                   </p>
                 </div>
-                <button onClick={() => setStep(1)} className="text-xs text-[#2563EB] hover:underline flex items-center gap-1">
+                <button type="button" onClick={() => goToStep(1)} className="text-xs text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer">
                   <EditIcon className="w-3.5 h-3.5" /> {t('onboarding.edit', 'Edit')}
                 </button>
               </div>
@@ -1083,7 +1159,7 @@ export default function Onboarding() {
                     {displayProfileValue(formData.district)}, {displayProfileValue(formData.state)} · {displayProfileValue(formData.rural_urban)}
                   </p>
                 </div>
-                <button onClick={() => setStep(2)} className="text-xs text-[#2563EB] hover:underline flex items-center gap-1">
+                <button type="button" onClick={() => goToStep(2)} className="text-xs text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer">
                   <EditIcon className="w-3.5 h-3.5" /> {t('onboarding.edit', 'Edit')}
                 </button>
               </div>
@@ -1096,7 +1172,7 @@ export default function Onboarding() {
                     {t('onboarding.occupationSummary', 'Occupation:')} {displayProfileValue(formData.occupation)} · {t('onboarding.householdIncomeSummary', 'Household Income:')} {displayProfileValue(formData.annual_household_income)}
                   </p>
                 </div>
-                <button onClick={() => setStep(3)} className="text-xs text-[#2563EB] hover:underline flex items-center gap-1">
+                <button type="button" onClick={() => goToStep(3)} className="text-xs text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer">
                   <EditIcon className="w-3.5 h-3.5" /> {t('onboarding.edit', 'Edit')}
                 </button>
               </div>
@@ -1109,7 +1185,7 @@ export default function Onboarding() {
                     {t('onboarding.categorySummary', 'Category:')} {displayProfileValue(formData.social_category)} · {t('onboarding.disabilitySummary', 'Disability:')} {displayProfileValue(formData.disability_status)} · {t('onboarding.bplCardSummary', 'BPL Card:')} {displayProfileValue(formData.bpl_status)}
                   </p>
                 </div>
-                <button onClick={() => setStep(4)} className="text-xs text-[#2563EB] hover:underline flex items-center gap-1">
+                <button type="button" onClick={() => goToStep(4)} className="text-xs text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer">
                   <EditIcon className="w-3.5 h-3.5" /> {t('onboarding.edit', 'Edit')}
                 </button>
               </div>
@@ -1122,7 +1198,7 @@ export default function Onboarding() {
                     {t('onboarding.maritalSummary', 'Marital:')} {displayProfileValue(formData.marital_status)} · {t('onboarding.familyMembersSummary', 'Family Members:')} {displayProfileValue(formData.family_size)} · {t('onboarding.childrenSummary', 'Children:')} {displayProfileValue(formData.children_count)}
                   </p>
                 </div>
-                <button onClick={() => setStep(5)} className="text-xs text-[#2563EB] hover:underline flex items-center gap-1">
+                <button type="button" onClick={() => goToStep(5)} className="text-xs text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer">
                   <EditIcon className="w-3.5 h-3.5" /> {t('onboarding.edit', 'Edit')}
                 </button>
               </div>
@@ -1135,7 +1211,7 @@ export default function Onboarding() {
                     {t('onboarding.languageSummary', 'Language:')} {displayProfileValue(formData.preferred_language)} · {t('onboarding.channelSummary', 'Channel:')} {displayProfileValue(formData.notification_preferences)}
                   </p>
                 </div>
-                <button onClick={() => setStep(6)} className="text-xs text-[#2563EB] hover:underline flex items-center gap-1">
+                <button type="button" onClick={() => goToStep(6)} className="text-xs text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer">
                   <EditIcon className="w-3.5 h-3.5" /> {t('onboarding.edit', 'Edit')}
                 </button>
               </div>
@@ -1185,6 +1261,7 @@ export default function Onboarding() {
           </div>
         )}
 
+        </div>
       </main>
 
     </div>

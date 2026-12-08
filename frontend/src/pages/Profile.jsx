@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useProfile } from '@/context/ProfileContext';
 import { useLanguage } from '@/context/LanguageContext';
+import { CheckIcon, GlobeIcon } from '@/components/common/Icons';
 
 export default function Profile() {
   const { user } = useAuth();
@@ -72,9 +73,8 @@ export default function Profile() {
               if (!isEditing) setEditForm({ ...profile, preferred_language: currentLanguage.name });
               setIsEditing(!isEditing);
             }}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-              isEditing ? 'bg-gray-100 text-gray-700' : 'bg-blue-600 text-white hover:bg-blue-700'
-            }`}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${isEditing ? 'bg-gray-100 text-gray-700' : 'bg-blue-600 text-white hover:bg-blue-700'
+              }`}
           >
             {isEditing ? t('profile.cancelEditing', 'Cancel Editing') : t('profile.editProfile', 'Edit Profile')}
           </button>
@@ -83,7 +83,8 @@ export default function Profile() {
 
       {saveSuccess && (
         <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium rounded-xl flex items-center gap-2">
-          <span>✓</span> {t('profile.saveSuccess', 'Profile attributes updated successfully. Scheme recommendations will automatically reflect these updates.')}
+          <CheckIcon className="w-4 h-4 text-emerald-700 flex-shrink-0" />
+          <span>{t('profile.saveSuccess', 'Profile attributes updated successfully. Scheme recommendations will automatically reflect these updates.')}</span>
         </div>
       )}
 
@@ -177,10 +178,11 @@ export default function Profile() {
             <div>
               <label className="font-semibold text-gray-700 block mb-1">{t('profile.socialCategory', 'Social Category')}</label>
               <select
-                value={editForm.social_category || 'General'}
+                value={editForm.social_category || ''}
                 onChange={(e) => handleChange('social_category', e.target.value)}
                 className="w-full border border-gray-200 rounded-xl px-3 py-2 bg-white"
               >
+                <option value="">{t('profile.notSpecified', 'Not specified')}</option>
                 <option value="General">{t('profile.generalCategory', 'General')}</option>
                 <option value="OBC">{t('profile.obcCategory', 'OBC')}</option>
                 <option value="SC">{t('profile.scCategory', 'SC')}</option>
@@ -191,10 +193,11 @@ export default function Profile() {
             <div>
               <label className="font-semibold text-gray-700 block mb-1">{t('profile.areaType', 'Area Type')}</label>
               <select
-                value={editForm.rural_urban || 'Rural'}
+                value={editForm.rural_urban || ''}
                 onChange={(e) => handleChange('rural_urban', e.target.value)}
                 className="w-full border border-gray-200 rounded-xl px-3 py-2 bg-white"
               >
+                <option value="">{t('profile.notSpecified', 'Not specified')}</option>
                 <option value="Rural">{t('profile.rural', 'Rural')}</option>
                 <option value="Urban">{t('profile.urban', 'Urban')}</option>
                 <option value="Semi-Urban">{t('profile.semiUrban', 'Semi-Urban')}</option>
@@ -237,7 +240,7 @@ export default function Profile() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Account Details */}
           <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs space-y-4">
-            <h2 className="font-bold text-sm text-[#0F1B3D] uppercase tracking-wider text-xs border-b pb-2">
+            <h2 className="font-bold text-xs text-[#0F1B3D] uppercase tracking-wider border-b pb-2">
               {t('profile.accountCredentials', 'Account Credentials')}
             </h2>
             <div className="space-y-3 text-xs">
@@ -249,7 +252,10 @@ export default function Profile() {
                 <span className="text-gray-500">{t('profile.phone', 'Phone Number')}</span>
                 <span className="font-semibold text-[#0F1B3D] flex items-center gap-1.5">
                   {displayPhone}
-                  <span className="text-[10px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-medium">✓ {t('profile.verified', 'Verified')}</span>
+                  <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-medium">
+                    <CheckIcon className="w-3 h-3" />
+                    <span>{t('profile.verified', 'Verified')}</span>
+                  </span>
                 </span>
               </div>
               <div className="flex justify-between py-1 border-b border-gray-50">
@@ -263,7 +269,8 @@ export default function Profile() {
               <div className="flex justify-between py-1">
                 <span className="text-gray-500">{t('profile.preferredLanguage', 'Preferred Language')}</span>
                 <span className="font-semibold text-[#0F1B3D] flex items-center gap-1.5">
-                  <span aria-hidden="true">🌐</span> {currentLanguage.nativeName} ({currentLanguage.name})
+                  <GlobeIcon className="w-3.5 h-3.5 text-gray-500 flex-shrink-0" />
+                  <span>{currentLanguage.nativeName} ({currentLanguage.name})</span>
                 </span>
               </div>
             </div>
@@ -271,7 +278,7 @@ export default function Profile() {
 
           {/* Socioeconomic Details */}
           <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs space-y-4">
-            <h2 className="font-bold text-sm text-[#0F1B3D] uppercase tracking-wider text-xs border-b pb-2">
+            <h2 className="font-bold text-xs text-[#0F1B3D] uppercase tracking-wider border-b pb-2">
               {t('profile.eligibilityLocation', 'Eligibility & Location Details')}
             </h2>
             <div className="space-y-3 text-xs">
@@ -293,11 +300,11 @@ export default function Profile() {
               </div>
               <div className="flex justify-between py-1 border-b border-gray-50">
                 <span className="text-gray-500">{t('profile.socialCategory', 'Social Category')}</span>
-                <span className="font-semibold text-[#0F1B3D]">{profile.social_category || t('profile.generalCategory', 'General')}</span>
+                <span className="font-semibold text-[#0F1B3D]">{profile.social_category || t('profile.notSpecified', 'Not specified')}</span>
               </div>
               <div className="flex justify-between py-1">
                 <span className="text-gray-500">{t('profile.areaType', 'Area Type')}</span>
-                <span className="font-semibold text-[#0F1B3D]">{profile.rural_urban || t('profile.rural', 'Rural')}</span>
+                <span className="font-semibold text-[#0F1B3D]">{profile.rural_urban || t('profile.notSpecified', 'Not specified')}</span>
               </div>
             </div>
           </div>

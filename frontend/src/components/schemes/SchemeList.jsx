@@ -3,6 +3,7 @@ import { compareSchemes, getAllSchemes } from "@/services/schemeService";
 import { useLanguage } from "@/context/LanguageContext";
 import SchemeCard from "./SchemeCard";
 import { filterSchemes, getSchemeRouteId } from '../../utils/schemeUtils';
+import { SearchIcon, XIcon } from '@/components/common/Icons';
 
 export default function SchemeList() {
     const { t } = useLanguage();
@@ -70,19 +71,22 @@ export default function SchemeList() {
         <div className="space-y-4">
             <div className="flex flex-col sm:flex-row gap-3">
                 <div className="relative flex-1">
+                    <SearchIcon className="w-4 h-4 text-gray-400 pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                         type="text"
                         placeholder={t('schemes.searchPlaceholder', 'Search by scheme name, keywords, or benefits...')}
                         value={searchText}
                         onChange={(e) => setSearchText(e.target.value)}
-                        className="w-full bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-blue-500 shadow-xs"
+                        className="w-full bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl pl-10 pr-9 py-2.5 text-sm focus:outline-none focus:border-blue-500 shadow-xs"
                     />
                     {searchText && (
                         <button
+                            type="button"
                             onClick={() => setSearchText("")}
-                            className="absolute right-3 top-2.5 text-xs text-gray-400 hover:text-gray-600"
+                            aria-label="Clear search"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
                         >
-                            ✕
+                            <XIcon className="w-3.5 h-3.5" />
                         </button>
                     )}
                 </div>

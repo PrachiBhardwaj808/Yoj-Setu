@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLanguage } from '@/context/LanguageContext';
 import { calculateSafetyQuizScore, SAFETY_QUIZ_QUESTIONS } from '@/data/safetyCentreData';
 import './SafetyCentrePage.css';
+import { ArrowDownIcon, CheckIcon, XIcon } from '@/components/common/Icons';
 
 const SAFETY_STEPS = [1, 2, 3, 4, 5];
 
@@ -95,7 +96,7 @@ export default function SafetyCentrePage() {
             <p className="safety-hero-subtitle">{t('safetyCentre.heroSubtitle')}</p>
             <a className="safety-primary-button" href="#safety-quiz">
               {t('safetyCentre.takeQuiz')}
-              <span aria-hidden="true">↓</span>
+              <ArrowDownIcon className="w-4 h-4" />
             </a>
           </div>
         </div>
@@ -169,8 +170,16 @@ export default function SafetyCentrePage() {
                           <span className="safety-answer-tag">{t('safetyCentre.correctAnswer')}</span>
                         )}
                       </span>
-                      {selectedAnswer !== undefined && isCorrect && <span className="safety-answer-check" aria-hidden="true">✓</span>}
-                      {isSelected && !isCorrect && <span className="safety-answer-check" aria-hidden="true">×</span>}
+                      {selectedAnswer !== undefined && isCorrect && (
+                        <span className="safety-answer-check" aria-hidden="true">
+                          <CheckIcon className="w-4 h-4" />
+                        </span>
+                      )}
+                      {isSelected && !isCorrect && (
+                        <span className="safety-answer-check" aria-hidden="true">
+                          <XIcon className="w-4 h-4" />
+                        </span>
+                      )}
                     </button>
                   );
                 })}

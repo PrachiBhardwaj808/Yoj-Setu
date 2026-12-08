@@ -3,116 +3,27 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useProfile } from '../context/ProfileContext';
 import { useLanguage } from '../context/LanguageContext';
-import { getEligibilityResults } from '../services/eligibilityService';
+import { getEligibilitySummary } from '../services/eligibilityService';
 import { getSchemeRouteId } from '../utils/schemeUtils';
 import { getApplications } from '../services/applicationService';
 import { APPLICATIONS_UPDATED_EVENT } from '../utils/storage';
-
-// ─── Outline Icons ────────────────────────────────────────────────────────────
-
-
-function SearchIcon({ className = "w-5 h-5" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.75">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-    </svg>
-  );
-}
-
-function TargetIcon({ className = "w-5 h-5" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.75">
-      <circle cx="12" cy="12" r="10" />
-      <circle cx="12" cy="12" r="6" />
-      <circle cx="12" cy="12" r="2" />
-    </svg>
-  );
-}
-
-function BotIcon({ className = "w-5 h-5" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.75">
-      <rect x="3" y="11" width="18" height="10" rx="2" />
-      <circle cx="12" cy="5" r="2" />
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 7v4M8 16h0M16 16h0" />
-    </svg>
-  );
-}
-
-function FileTextIcon({ className = "w-5 h-5" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.75">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-    </svg>
-  );
-}
-
-function MicIcon({ className = "w-4 h-4" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="2">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
-      <path strokeLinecap="round" strokeLinejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8" />
-    </svg>
-  );
-}
-
-function ArrowRightIcon({ className = "w-4 h-4" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="2">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M12 5l7 7-7 7" />
-    </svg>
-  );
-}
-
-function SproutIcon({ className = "w-5 h-5" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.75">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 21V10M12 10C12 6.5 9 4 5 4C5 8 7.5 11 12 10ZM12 10C12 6.5 15 4 19 4C19 8 16.5 11 12 10Z" />
-    </svg>
-  );
-}
-
-function HeartPulseIcon({ className = "w-5 h-5" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.75">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-    </svg>
-  );
-}
-
-function SunIcon({ className = "w-5 h-5" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.75">
-      <circle cx="12" cy="12" r="4" />
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 2v2m0 16v2m10-10h-2M4 12H2m15.364-7.364l-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0l-1.414-1.414M7.05 7.05L5.636 5.636" />
-    </svg>
-  );
-}
-
-function GradHatIcon({ className = "w-5 h-5" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="1.75">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" />
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0112 20.055a11.952 11.952 0 01-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
-    </svg>
-  );
-}
-
-function CheckIcon({ className = "w-4 h-4" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="2">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-    </svg>
-  );
-}
-
-function WarningIcon({ className = "w-4 h-4" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="2">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-    </svg>
-  );
-}
+import {
+  AlertTriangleIcon as WarningIcon,
+  ArrowRightIcon,
+  BotIcon,
+  CheckIcon,
+  FileTextIcon,
+  GraduationCapIcon as GradHatIcon,
+  HeartPulseIcon,
+  HelpCircleIcon,
+  LockIcon,
+  MicIcon,
+  SearchIcon,
+  SproutIcon,
+  SunIcon,
+  TargetIcon,
+  XIcon,
+} from '../components/common/Icons';
 
 // Map categories to icons
 const CATEGORY_ICONS = {
@@ -142,6 +53,12 @@ export default function Dashboard() {
   const { t } = useLanguage();
 
   const [recommendations, setRecommendations] = useState([]);
+  const [recommendationSummary, setRecommendationSummary] = useState({
+    total_evaluated: 0,
+    eligible_count: 0,
+    insufficient_information_count: 0,
+    not_eligible_count: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [recommendationsError, setRecommendationsError] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -165,9 +82,20 @@ export default function Dashboard() {
     setLoading(true);
     setRecommendationsError('');
     try {
-      const results = await getEligibilityResults(profile || {});
+      const summary = await getEligibilitySummary(profile || {});
       if (isActiveCheck()) {
-        setRecommendations(results || []);
+        const recs = summary?.recommendations || [];
+        setRecommendations(recs);
+        setRecommendationSummary({
+          total_evaluated: summary?.total_evaluated ?? recs.length,
+          eligible_count: summary?.eligible_count ?? recs.filter(r => r.status === 'ELIGIBLE').length,
+          insufficient_information_count:
+            summary?.insufficient_information_count ??
+            recs.filter(r => r.status === 'INSUFFICIENT_INFORMATION').length,
+          not_eligible_count:
+            summary?.not_eligible_count ??
+            recs.filter(r => r.status === 'NOT_ELIGIBLE').length,
+        });
       }
     } catch (err) {
       console.error('Failed to load scheme recommendations:', err);
@@ -228,8 +156,9 @@ export default function Dashboard() {
     ? recommendations
     : recommendations.filter(r => (r.category || '').toLowerCase().includes(selectedCategory.toLowerCase()));
 
-  const eligibleCount = recommendations.filter(r => r.status === 'ELIGIBLE').length;
-  const reviewCount = recommendations.filter(r => r.status === 'INSUFFICIENT_INFORMATION').length;
+  const totalEvaluatedCount = recommendationSummary.total_evaluated ?? recommendations.length;
+  const eligibleCount = recommendationSummary.eligible_count ?? recommendations.filter(r => r.status === 'ELIGIBLE').length;
+  const reviewCount = recommendationSummary.insufficient_information_count ?? recommendations.filter(r => r.status === 'INSUFFICIENT_INFORMATION').length;
   const activeTrackedApplications = Object.is(trackedApplicationsOwnerId, user?.id)
     ? trackedApplications
     : [];
@@ -318,6 +247,17 @@ export default function Dashboard() {
         </div>
       ))}
     </div>
+  ) : recommendationsError ? (
+    <div role="alert" className="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-sm text-rose-800 flex items-center justify-between gap-4">
+      <span>{recommendationsError}</span>
+      <button
+        type="button"
+        onClick={() => loadRecommendations()}
+        className="font-semibold underline shrink-0 cursor-pointer"
+      >
+        {t('common.retry', 'Retry')}
+      </button>
+    </div>
   ) : filteredRecommendations.length === 0 ? (
     <div className="bg-white border border-[#E2E8F0] rounded-2xl p-8 text-center space-y-3">
       <SearchIcon className="w-8 h-8 text-[#64748B] mx-auto" />
@@ -351,14 +291,17 @@ export default function Dashboard() {
                   <IconComp className="w-5 h-5" />
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className={`text-xs font-semibold px-2.5 py-1 rounded-md border ${isEligible
+                <div className="flex items-center gap-2 flex-wrap justify-end">
+                  <span className={`text-[11px] font-semibold px-2 py-1 rounded-md border ${isEligible
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       : isNeedsReview
                         ? 'bg-amber-50 text-amber-700 border-amber-200'
                         : 'bg-rose-50 text-rose-700 border-rose-200'
                     }`}>
-                    {t('dashboard.match', '{score}% Match', { score: scheme.match_score || 90 })}
+                    {isEligible ? 'Eligible' : isNeedsReview ? 'Needs Info' : 'Not Eligible'}
+                  </span>
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-md border bg-slate-50 text-[#0F1B3D] border-slate-200">
+                    {t('dashboard.match', '{score}% Match', { score: scheme.match_score ?? 0 })}
                   </span>
                   <span className="text-xs font-medium text-[#2563EB] bg-blue-50 px-2.5 py-1 rounded-md border border-blue-100">
                     {scheme.benefit}
@@ -397,17 +340,30 @@ export default function Dashboard() {
               {scheme.documents && scheme.documents.length > 0 && (
                 <div className="mt-3 flex items-center gap-2 overflow-x-auto text-[11px]">
                   <span className="text-[#64748B] font-medium shrink-0">{t('dashboard.docsLabel', 'Docs:')}</span>
-                  {scheme.documents.slice(0, 3).map((d, i) => (
-                    <span
-                      key={i}
-                      className={`px-2 py-0.5 rounded-full border text-[10px] shrink-0 ${d.is_available
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-amber-50 text-amber-700 border-amber-200'
-                        }`}
-                    >
-                      {d.is_available ? '✓' : '⚠'} {d.name}
-                    </span>
-                  ))}
+                  {scheme.documents.slice(0, 3).map((d, i) => {
+                    const docAvailable = d.status === 'AVAILABLE' || d.is_available === true;
+                    const docMissing = d.status === 'MISSING' || d.is_available === false;
+                    return (
+                      <span
+                        key={i}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] shrink-0 ${docAvailable
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : docMissing
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                          }`}
+                      >
+                        {docAvailable ? (
+                          <CheckIcon className="w-3 h-3" />
+                        ) : docMissing ? (
+                          <XIcon className="w-3 h-3" />
+                        ) : (
+                          <HelpCircleIcon className="w-3 h-3" />
+                        )}
+                        <span>{d.name}</span>
+                      </span>
+                    );
+                  })}
                   {scheme.documents.length > 3 && (
                     <span className="text-[10px] text-[#64748B]">{t('dashboard.moreDocs', '+{count} more', { count: scheme.documents.length - 3 })}</span>
                   )}
@@ -417,8 +373,13 @@ export default function Dashboard() {
 
             {/* Footer Card Row */}
             <div className="pt-4 mt-4 border-t border-[#E2E8F0] flex items-center justify-between">
-              <span className="text-xs text-[#64748B]">
-                {t('dashboard.govtLabel', 'Govt:')} <strong className="text-[#0F1B3D]">{scheme.government_level || t('dashboard.centralGovernment', 'Central')}</strong>
+              <span className="text-xs text-[#64748B] flex items-center gap-2">
+                <span>{t('dashboard.govtLabel', 'Govt:')} <strong className="text-[#0F1B3D]">{scheme.government_level || t('dashboard.centralGovernment', 'Central')}</strong></span>
+                {(scheme.is_demo_data || scheme.verification_status !== 'verified') && (
+                  <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                    Demo · Needs Review
+                  </span>
+                )}
               </span>
               <button
                 onClick={() => setSelectedSchemeModal(scheme)}
@@ -447,7 +408,7 @@ export default function Dashboard() {
 
     <div className="grid grid-cols-3 gap-4 text-center">
       <div className="p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl">
-        <span className="text-2xl font-bold text-[#0F1B3D]">{recommendations.length}</span>
+        <span className="text-2xl font-bold text-[#0F1B3D]">{totalEvaluatedCount}</span>
         <p className="text-xs text-[#64748B] mt-1">{t('schemes.schemesCount', 'Total Evaluated')}</p>
       </div>
 
@@ -462,8 +423,11 @@ export default function Dashboard() {
       </div>
     </div>
 
-    <p className="text-[11px] text-[#64748B] pt-2 border-t border-[#E2E8F0]">
-      🔒 <strong>{t('dashboard.aiPrincipleTitle', 'AI principle enforced:')}</strong> {t('dashboard.aiPrincipleDescription', 'Rule evaluations are deterministic code based on official scheme attributes. The AI assistant only formats and ranks explanations based on those rules.')}
+    <p className="text-[11px] text-[#64748B] pt-2 border-t border-[#E2E8F0] flex items-start gap-1.5">
+      <LockIcon className="w-3.5 h-3.5 text-[#64748B] flex-shrink-0 mt-0.5" />
+      <span>
+        <strong>{t('dashboard.aiPrincipleTitle', 'AI principle enforced:')}</strong> {t('dashboard.aiPrincipleDescription', 'Rule evaluations are deterministic code based on official scheme attributes. The AI assistant only formats and ranks explanations based on those rules.')}
+      </span>
     </p>
   </div>
 
@@ -619,8 +583,14 @@ export default function Dashboard() {
               <span className="text-sm font-bold text-[#0F1B3D]">{selectedSchemeModal.benefit}</span>
             </div>
             <div className="text-right">
-              <span className="text-[10px] text-emerald-700 font-semibold uppercase tracking-wider block">{t('dashboard.matchScore', 'Match score')}</span>
-              <span className="text-sm font-bold text-emerald-700">{selectedSchemeModal.match_score}% {t('dashboard.matchSuffix', 'Match')}</span>
+              <span className="text-[10px] text-emerald-700 font-semibold uppercase tracking-wider block">
+                {selectedSchemeModal.status === 'ELIGIBLE'
+                  ? 'Eligible'
+                  : selectedSchemeModal.status === 'INSUFFICIENT_INFORMATION'
+                    ? 'Insufficient Info'
+                    : 'Not Eligible'}
+              </span>
+              <span className="text-sm font-bold text-emerald-700">{selectedSchemeModal.match_score ?? 0}% {t('dashboard.matchSuffix', 'Match')}</span>
             </div>
           </div>
 
@@ -636,8 +606,47 @@ export default function Dashboard() {
               <div className="space-y-1.5">
                 {selectedSchemeModal.passed_conditions.map((cond, idx) => (
                   <div key={idx} className="flex items-center justify-between text-xs p-2 bg-emerald-50/60 border border-emerald-100 rounded-lg">
-                    <span className="text-emerald-900 font-medium">✓ {cond.description}</span>
+                    <span className="text-emerald-900 font-medium inline-flex items-center gap-1.5">
+                      <CheckIcon className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                      <span>{cond.description}</span>
+                    </span>
                     <span className="text-[11px] text-emerald-700 font-mono">{t('dashboard.profileValueLabel', 'Your profile:')} {String(cond.user_value)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Unknown / Missing Conditions */}
+          {selectedSchemeModal.unknown_conditions && selectedSchemeModal.unknown_conditions.length > 0 && (
+            <div className="space-y-2">
+              <span className="text-xs font-semibold text-[#0F1B3D] block">Missing / Unknown Information:</span>
+              <div className="space-y-1.5">
+                {selectedSchemeModal.unknown_conditions.map((cond, idx) => (
+                  <div key={idx} className="flex items-center justify-between text-xs p-2 bg-amber-50/70 border border-amber-100 rounded-lg">
+                    <span className="text-amber-900 font-medium inline-flex items-center gap-1.5">
+                      <HelpCircleIcon className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+                      <span>{cond.reason || cond.description}</span>
+                    </span>
+                    <span className="text-[11px] text-amber-700 font-mono">UNKNOWN</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Failed Mandatory Conditions */}
+          {selectedSchemeModal.failed_mandatory_conditions && selectedSchemeModal.failed_mandatory_conditions.length > 0 && (
+            <div className="space-y-2">
+              <span className="text-xs font-semibold text-[#0F1B3D] block">Unmet Mandatory Criteria:</span>
+              <div className="space-y-1.5">
+                {selectedSchemeModal.failed_mandatory_conditions.map((cond, idx) => (
+                  <div key={idx} className="flex items-center justify-between text-xs p-2 bg-rose-50/70 border border-rose-100 rounded-lg">
+                    <span className="text-rose-900 font-medium inline-flex items-center gap-1.5">
+                      <XIcon className="w-3.5 h-3.5 text-rose-600 flex-shrink-0" />
+                      <span>{cond.reason || cond.description}</span>
+                    </span>
+                    <span className="text-[11px] text-rose-700 font-mono">FAIL</span>
                   </div>
                 ))}
               </div>
@@ -649,19 +658,38 @@ export default function Dashboard() {
             <div className="space-y-2">
               <span className="text-xs font-semibold text-[#0F1B3D] block">{t('schemes.requiredDocuments', 'Required Documents:')}</span>
               <div className="space-y-1.5">
-                {selectedSchemeModal.documents.map((doc, idx) => (
+                {selectedSchemeModal.documents.map((doc, idx) => {
+                  const docAvailable = doc.status === 'AVAILABLE' || doc.is_available === true;
+                  const docMissing = doc.status === 'MISSING' || doc.is_available === false;
+                  return (
                   <div key={idx} className="flex items-center justify-between text-xs p-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg">
                     <span className="text-[#0F1B3D]">{doc.name} {doc.is_mandatory && <span className="text-red-500">*</span>}</span>
-<span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${doc.is_available
-    ? 'bg-emerald-100 text-emerald-800'
-    : 'bg-amber-100 text-amber-800'
-  }`}>
-  {doc.is_available
-    ? `✓ ${t('dashboard.ready', 'Ready')}`
-    : `⚠ ${t('dashboard.actionRequired', 'Action Required')}`}
-  </span>
-</div>
-                    ))}
+                    <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md ${docAvailable
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : docMissing
+                          ? 'bg-rose-100 text-rose-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}>
+                      {docAvailable ? (
+                        <>
+                          <CheckIcon className="w-3 h-3" />
+                          <span>{t('dashboard.ready', 'Ready')}</span>
+                        </>
+                      ) : docMissing ? (
+                        <>
+                          <XIcon className="w-3 h-3" />
+                          <span>{t('documents.missingAction', 'Missing')}</span>
+                        </>
+                      ) : (
+                        <>
+                          <HelpCircleIcon className="w-3 h-3" />
+                          <span>{t('common.notSure', 'Unknown')}</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  );
+                })}
                   </div >
                 </div >
               )}

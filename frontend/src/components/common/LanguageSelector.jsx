@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useLanguage } from '@/context/LanguageContext';
+import { GlobeIcon, ChevronDownIcon, CheckIcon } from '@/components/common/Icons';
 
 export default function LanguageSelector({ compact = false, align = 'left', className = '' }) {
   const { language, currentLanguage, setLanguage, supportedLanguages, t } = useLanguage();
@@ -36,23 +37,16 @@ export default function LanguageSelector({ compact = false, align = 'left', clas
         aria-haspopup="true"
         aria-expanded={isOpen}
       >
-        <span className="text-base flex-shrink-0" aria-hidden="true">
-          🌐
-        </span>
+        <GlobeIcon className="w-4 h-4 flex-shrink-0 text-current opacity-85" />
 
         {!compact && (
           <div className="flex-1 flex items-center justify-between min-w-0">
             <span className="font-medium text-xs truncate">
               {currentLanguage.nativeName} ({currentLanguage.name})
             </span>
-            <svg
+            <ChevronDownIcon
               className={`w-3.5 h-3.5 ml-1 transition-transform text-gray-400 ${isOpen ? 'rotate-180' : ''}`}
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-            </svg>
+            />
           </div>
         )}
       </button>
@@ -91,9 +85,7 @@ export default function LanguageSelector({ compact = false, align = 'left', clas
                   </div>
 
                   {isSelected && (
-                    <span className="text-blue-600 dark:text-blue-400 text-xs font-bold" aria-hidden="true">
-                      ✓
-                    </span>
+                    <CheckIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 flex-shrink-0" />
                   )}
                 </button>
               );
