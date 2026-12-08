@@ -2,6 +2,7 @@
 #
 # Production Router for Government Scheme Discovery, Ingestion, Eligibility, and Recommendations.
 
+import logging
 from typing import List, Optional, Union
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from pydantic import BaseModel, Field
@@ -13,6 +14,8 @@ from app.services.scheme_ingestion_service import SchemeIngestionService, sync_s
 from app.services.eligibility_engine import EligibilityEngine
 from app.services.recommendation_service import RecommendationService
 from app.schemas.scheme_schemas import SchemeResponse, RecommendationResponse, SchemeDetailResponse
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/schemes", tags=["Government Schemes"])
 
@@ -26,7 +29,11 @@ class RecommendationRequest(BaseModel):
     user_profile: dict
     user_documents: Optional[List[str]] = None
     category: Optional[str] = None
-    limit: Optional[int] = 20
+    status_filter: Optional[str] = None
+    sort_by: Optional[str] = "priority"
+    sort_order: Optional[str] = "ASC"
+    limit: Optional[int] = Field(20, ge=1, le=200)
+    offset: int = Field(0, ge=0)
 
 
 class CompareSchemesRequest(BaseModel):
@@ -195,11 +202,11 @@ def compare_schemes(req: CompareSchemesRequest):
 
 
 @router.post("/ingest")
-def trigger_scheme_ingestion(current_user: dict = Depends(auth_service.get_current_user)):
+def trigger_scheme_ingestion(current_user: dict = Depends(auth_service.require_admin)):
     """
     Trigger scheme ingestion service to fetch schemes from configured provider
     and atomically upsert them into PostgreSQL.
-    Requires an authenticated user.
+    Restricted to authenticated administrators (`role='admin'`).
     """
     try:
         service = SchemeIngestionService()
@@ -209,8 +216,11 @@ def trigger_scheme_ingestion(current_user: dict = Depends(auth_service.get_curre
             "message": "Scheme ingestion completed successfully.",
             "data": result,
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Scheme ingestion failed: {str(e)}")
+    except NotImplementedError as e:
+        raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=str(e))
+    except Exception:
+        logger.exception("Scheme ingestion failed for admin user_id=%s", current_user.get("id"))
+        raise HTTPException(status_code=500, detail="Scheme ingestion failed.")
 
 
 @router.post("/{scheme_id}/check-eligibility")
@@ -255,7 +265,12 @@ def get_scheme_recommendations(req: RecommendationRequest):
             user_profile=req.user_profile,
             user_documents=req.user_documents or [],
             category_filter=req.category,
-            limit=req.limit or 20,
+            status_filter=req.status_filter,
+            sort_by=req.sort_by or "priority",
+            sort_order=req.sort_order or "ASC",
+            limit=req.limit if req.limit is not None else 20,
+            offset=req.offset,
         )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to generate scheme recommendations: {str(e)}")
+    except Exception:
+        logger.exception("Failed to generate scheme recommendations")
+        raise HTTPException(status_code=500, detail="Failed to generate scheme recommendations.")

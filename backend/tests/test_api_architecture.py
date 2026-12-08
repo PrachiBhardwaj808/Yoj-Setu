@@ -220,17 +220,25 @@ def test_schemes_filtering_search_sorting_pagination_and_stats():
 
     assert client.post("/api/schemes/ingest").status_code == 401
 
+    phone_cit = f"+919864{int(time.time() * 1000) % 1000000:06d}"
+    citizen = user_dao.create_user("Citizen User", phone_cit, f"cit_{int(time.time() * 1000)}@test.com", "hashCit", role="citizen")
+    cit_token = auth_service.create_access_token({"sub": citizen["id"], "phone": citizen["phone"], "role": "citizen"})
+
     phone = f"+919863{int(time.time() * 1000) % 1000000:06d}"
-    user = user_dao.create_user("Ingest Test User", phone, f"ingest_{int(time.time() * 1000)}@test.com", "hashIngest")
-    token = auth_service.create_access_token({"sub": user["id"], "phone": user["phone"]})
+    admin_user = user_dao.create_user("Ingest Admin User", phone, f"ingest_{int(time.time() * 1000)}@test.com", "hashIngest", role="admin")
+    token = auth_service.create_access_token({"sub": admin_user["id"], "phone": admin_user["phone"], "role": "admin"})
     headers = {"Authorization": f"Bearer {token}"}
     try:
+        res_forbidden = client.post("/api/schemes/ingest", headers={"Authorization": f"Bearer {cit_token}"})
+        assert res_forbidden.status_code == 403
+
         res_ingest = client.post("/api/schemes/ingest", headers=headers)
         assert res_ingest.status_code == 200
         assert res_ingest.json()["status"] == "success"
         assert res_ingest.json()["data"] >= 6
     finally:
-        user_dao.delete_user(user["id"])
+        user_dao.delete_user(citizen["id"])
+        user_dao.delete_user(admin_user["id"])
 
 
 @requires_postgres

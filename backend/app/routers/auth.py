@@ -3,6 +3,7 @@
 # Production Authentication Router for Yojsetu.
 # Handles Registration (with OTP), Login (Password & OTP), Password Reset, and Token Validation.
 
+import logging
 from fastapi import APIRouter, HTTPException, Depends, status
 from app.schemas.auth_schemas import (
     PhoneRequest,
@@ -16,6 +17,8 @@ from app.schemas.auth_schemas import (
 )
 from app.services import otp_service, auth_service
 from app.dao import user_dao
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -31,7 +34,6 @@ def request_register_otp(req: PhoneRequest):
     phone = req.phone.strip()
     formatted_phone = otp_service.format_phone(phone)
 
-    # Check duplicate phone
     existing_user = user_dao.get_user_by_phone(formatted_phone)
     if existing_user:
         raise HTTPException(
@@ -44,6 +46,9 @@ def request_register_otp(req: PhoneRequest):
         return GenericResponse(**result)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except (RuntimeError, NotImplementedError) as e:
+        logger.warning("OTP delivery unavailable during registration: %s", e)
+        raise HTTPException(status_code=503, detail="OTP delivery service is not configured or unavailable.")
 
 
 @router.post("/register/verify-otp", response_model=GenericResponse)
@@ -73,9 +78,8 @@ def verify_register_otp(req: OtpVerifyRequest):
 def register(req: RegisterRequest):
     """
     Step 3 of Registration: Create user account after OTP verification token is presented.
-    Hashes password, saves user, returns JWT access token.
+    Hashes password, saves citizen user (never honors client-supplied roles), returns JWT.
     """
-    # Verify temporary verification token
     try:
         payload = auth_service.verify_temp_token(req.verification_token, expected_purpose="register_verification")
         token_phone = payload.get("phone")
@@ -85,26 +89,29 @@ def register(req: RegisterRequest):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=f"Invalid OTP verification token: {str(e)}")
 
-    # Check duplicate email if provided
+    if user_dao.get_user_by_phone(formatted_phone):
+        raise HTTPException(status_code=400, detail="This mobile number is already registered.")
+
     if req.email and req.email.strip():
         existing_email = user_dao.get_user_by_email(req.email.strip())
         if existing_email:
             raise HTTPException(status_code=400, detail="This email address is already in use.")
 
-    # Hash password with bcrypt
     password_hash = auth_service.hash_password(req.password)
 
-    # Create user record
     created_user = user_dao.create_user(
         full_name=req.full_name.strip(),
         phone=formatted_phone,
-        email=req.email.strip() if req.email else None,
+        email=req.email.strip() if req.email and req.email.strip() else None,
         password_hash=password_hash,
         role="citizen",
     )
 
-    # Generate JWT access token
-    access_token = auth_service.create_access_token({"sub": created_user["id"], "phone": created_user["phone"]})
+    access_token = auth_service.create_access_token({
+        "sub": created_user["id"],
+        "phone": created_user["phone"],
+        "role": created_user.get("role", "citizen"),
+    })
 
     onboarding_status = bool(created_user.get("onboarding_complete", False))
     user_resp = UserResponse(
@@ -139,9 +146,13 @@ def login(req: LoginRequest):
         )
 
     if not user.get("is_active", True):
-        raise HTTPException(status_code=400, detail="Your account has been deactivated.")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your account has been deactivated.")
 
-    access_token = auth_service.create_access_token({"sub": user["id"], "phone": user["phone"]})
+    access_token = auth_service.create_access_token({
+        "sub": user["id"],
+        "phone": user["phone"],
+        "role": user.get("role", "citizen"),
+    })
 
     onboarding_status = bool(user.get("onboarding_complete", False))
     user_resp = UserResponse(
@@ -160,19 +171,22 @@ def login(req: LoginRequest):
 
 @router.post("/login/request-otp", response_model=GenericResponse)
 def request_login_otp(req: PhoneRequest):
-    """
-    OTP Login Step 1: Request OTP for logging in.
-    """
+    """OTP Login Step 1: Request OTP for logging in."""
     formatted_phone = otp_service.format_phone(req.phone.strip())
     user = user_dao.get_user_by_phone(formatted_phone)
     if not user:
         raise HTTPException(status_code=400, detail="No registered account found with this mobile number.")
+    if not user.get("is_active", True):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your account has been deactivated.")
 
     try:
         result = otp_service.generate_and_send_otp(formatted_phone, purpose="LOGIN")
         return GenericResponse(**result)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except (RuntimeError, NotImplementedError) as e:
+        logger.warning("OTP delivery unavailable during login: %s", e)
+        raise HTTPException(status_code=503, detail="OTP delivery service is not configured or unavailable.")
 
 
 @router.post("/login/verify-otp", response_model=AuthResponse)
@@ -185,10 +199,16 @@ def verify_login_otp(req: OtpVerifyRequest):
     user = user_dao.get_user_by_phone(formatted_phone)
     if not user:
         raise HTTPException(status_code=400, detail="User account not found.")
+    if not user.get("is_active", True):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your account has been deactivated.")
 
     try:
         otp_service.verify_otp(formatted_phone, req.otp, purpose="LOGIN")
-        access_token = auth_service.create_access_token({"sub": user["id"], "phone": user["phone"]})
+        access_token = auth_service.create_access_token({
+            "sub": user["id"],
+            "phone": user["phone"],
+            "role": user.get("role", "citizen"),
+        })
 
         onboarding_status = bool(user.get("onboarding_complete", False))
         user_resp = UserResponse(
@@ -211,26 +231,27 @@ def verify_login_otp(req: OtpVerifyRequest):
 
 @router.post("/forgot-password/request-otp", response_model=GenericResponse)
 def request_forgot_password_otp(req: PhoneRequest):
-    """
-    Forgot Password Step 1: Request OTP for password reset.
-    """
+    """Forgot Password Step 1: Request OTP for password reset."""
     formatted_phone = otp_service.format_phone(req.phone.strip())
     user = user_dao.get_user_by_phone(formatted_phone)
     if not user:
         raise HTTPException(status_code=400, detail="No account found with this mobile number.")
+    if not user.get("is_active", True):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your account has been deactivated.")
 
     try:
         result = otp_service.generate_and_send_otp(formatted_phone, purpose="PASSWORD_RESET")
         return GenericResponse(**result)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except (RuntimeError, NotImplementedError) as e:
+        logger.warning("OTP delivery unavailable during password reset: %s", e)
+        raise HTTPException(status_code=503, detail="OTP delivery service is not configured or unavailable.")
 
 
 @router.post("/forgot-password/verify-otp", response_model=GenericResponse)
 def verify_forgot_password_otp(req: OtpVerifyRequest):
-    """
-    Forgot Password Step 2: Verify OTP and receive short-lived reset token.
-    """
+    """Forgot Password Step 2: Verify OTP and receive short-lived reset token."""
     formatted_phone = otp_service.format_phone(req.phone.strip())
     try:
         otp_service.verify_otp(formatted_phone, req.otp, purpose="PASSWORD_RESET")
@@ -248,12 +269,13 @@ def verify_forgot_password_otp(req: OtpVerifyRequest):
 
 @router.post("/reset-password", response_model=GenericResponse)
 def reset_password(req: ResetPasswordRequest):
-    """
-    Forgot Password Step 3: Set new password using reset token.
-    """
+    """Forgot Password Step 3: Set new password using reset token."""
     try:
         payload = auth_service.verify_temp_token(req.reset_token, expected_purpose="password_reset")
         phone = payload.get("phone")
+        user = user_dao.get_user_by_phone(phone) if phone else None
+        if not user or not user.get("is_active", True):
+            raise HTTPException(status_code=400, detail="User account not found or inactive.")
         password_hash = auth_service.hash_password(req.new_password)
         user_dao.update_user_password(phone, password_hash)
         return GenericResponse(message="Password reset successfully. You can now login with your new password.")
@@ -265,9 +287,7 @@ def reset_password(req: ResetPasswordRequest):
 
 @router.get("/me", response_model=UserResponse)
 def get_me(current_user: dict = Depends(auth_service.get_current_user)):
-    """
-    Returns current authenticated user details.
-    """
+    """Returns current authenticated user details."""
     onboarding_status = bool(current_user.get("onboarding_complete", False))
     return UserResponse(
         id=current_user["id"],
@@ -284,9 +304,7 @@ def get_me(current_user: dict = Depends(auth_service.get_current_user)):
 @router.post("/complete-onboarding", response_model=UserResponse)
 @router.post("/onboarding-complete", response_model=UserResponse)
 def mark_onboarding_completed(current_user: dict = Depends(auth_service.get_current_user)):
-    """
-    Marks onboarding as complete for the authenticated user and persists it.
-    """
+    """Marks onboarding as complete for the authenticated user and persists it."""
     user_dao.update_user_onboarding(current_user["id"], completed=True)
     updated = user_dao.get_user_by_id(current_user["id"])
     return UserResponse(

@@ -20,6 +20,7 @@ Yoj-Setu uses a lightweight, version-controlled raw SQL migration runner ([`back
 |---|---|---|
 | `001` | `backend/migrations/001_initial_schema.sql` | Creates `users`, `otp_verifications`, `schemes`, `scheme_rules`, `scheme_documents`, `citizen_profiles`, `applications`, `user_documents`, constraints, indexes, and `updated_at` triggers. |
 | `002` | `backend/migrations/002_rls_security.sql` | Enables Row Level Security (RLS) on all tables and restricts Supabase `anon`/`authenticated` PostgREST access to public active scheme catalog tables only. |
+| `003` | `backend/migrations/003_tier1_scheme_trust_and_profile_nullability.sql` | Adds scheme trust metadata (`verification_status`, `is_demo_data`, `last_checked_date`, `rule_version`, `trust_note`) and drops fabricated `NOT NULL`/`DEFAULT` values on `citizen_profiles`. |
 
 ---
 

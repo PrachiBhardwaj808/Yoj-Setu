@@ -214,10 +214,14 @@ class OfficialSchemeProvider(BaseSchemeProvider):
 
 
 class MockSchemeProvider(BaseSchemeProvider):
-    """Development provider returning verified, realistic Indian welfare schemes clearly marked for dev mode."""
+    """
+    Development/demo provider returning sample Indian welfare schemes.
+    All records are explicitly flagged as demo data with `verification_status='needs_review'`
+    because simplified eligibility rules require verification against official scheme guidelines.
+    """
 
     def fetch_all_schemes(self) -> list[dict]:
-        return [
+        schemes = [
             {
                 "external_scheme_id": "SCH-PM-KISAN-001",
                 "name": "PM Kisan Samman Nidhi",
@@ -232,6 +236,11 @@ class MockSchemeProvider(BaseSchemeProvider):
                 "application_url": "https://pmkisan.gov.in/RegistrationForm.aspx",
                 "application_method": "Online",
                 "status": "Active",
+                "verification_status": "needs_review",
+                "is_demo_data": True,
+                "last_checked_date": "2026-12-08T00:00:00Z",
+                "rule_version": "1.0-demo",
+                "trust_note": "Demo ruleset: simplified occupation/income check; official PM-KISAN eligibility requires cultivable landholding records and excludes institutional/taxpayer categories.",
                 "rules": [
                     {"field_name": "occupation", "operator": "IN", "field_value": "Farmer,Agricultural worker", "is_mandatory": True, "raw_text": "Must be a landholding farmer or agricultural worker"},
                     {"field_name": "annual_household_income", "operator": "<=", "field_value": "800000", "is_mandatory": True, "raw_text": "Annual household income below ₹8,00,000"}
@@ -256,6 +265,11 @@ class MockSchemeProvider(BaseSchemeProvider):
                 "application_url": "https://setu.pmjay.gov.in",
                 "application_method": "Online",
                 "status": "Active",
+                "verification_status": "needs_review",
+                "is_demo_data": True,
+                "last_checked_date": "2026-12-08T00:00:00Z",
+                "rule_version": "1.0-demo",
+                "trust_note": "Demo ruleset: uses an approximate income cap; official PM-JAY eligibility is determined by SECC 2011 deprivation/occupational criteria and state-specific extensions.",
                 "rules": [
                     {"field_name": "annual_household_income", "operator": "<=", "field_value": "500000", "is_mandatory": True, "raw_text": "Annual household income under ₹5,00,000"},
                     {"field_name": "bpl_status", "operator": "IN", "field_value": "Yes,Not sure", "is_mandatory": False, "raw_text": "BPL or SECC 2011 priority household list"}
@@ -279,6 +293,11 @@ class MockSchemeProvider(BaseSchemeProvider):
                 "application_url": "https://pmsuryaghar.gov.in",
                 "application_method": "Online",
                 "status": "Active",
+                "verification_status": "needs_review",
+                "is_demo_data": True,
+                "last_checked_date": "2026-12-08T00:00:00Z",
+                "rule_version": "1.0-demo",
+                "trust_note": "Demo ruleset: simplified housing ownership rule; official eligibility requires Indian citizenship, residential ownership with suitable roof, and a valid electricity connection.",
                 "rules": [
                     {"field_name": "housing_status", "operator": "IN", "field_value": "Own house,Government housing", "is_mandatory": True, "raw_text": "Must own house suitable for rooftop solar panel placement"}
                 ],
@@ -301,6 +320,11 @@ class MockSchemeProvider(BaseSchemeProvider):
                 "application_url": "https://scholarships.gov.in",
                 "application_method": "Online",
                 "status": "Active",
+                "verification_status": "needs_review",
+                "is_demo_data": True,
+                "last_checked_date": "2026-12-08T00:00:00Z",
+                "rule_version": "1.0-demo",
+                "trust_note": "Demo ruleset: simplified age and income thresholds; official post-matric scholarships depend on student enrollment, social/minority category, and state/central stream rules.",
                 "rules": [
                     {"field_name": "age", "operator": "<=", "field_value": "35", "is_mandatory": True, "raw_text": "Age 35 years or under"},
                     {"field_name": "annual_household_income", "operator": "<=", "field_value": "250000", "is_mandatory": True, "raw_text": "Household annual income below ₹2.5 Lakhs"}
@@ -325,6 +349,11 @@ class MockSchemeProvider(BaseSchemeProvider):
                 "application_url": "https://nrega.nic.in",
                 "application_method": "Online",
                 "status": "Active",
+                "verification_status": "needs_review",
+                "is_demo_data": True,
+                "last_checked_date": "2026-12-08T00:00:00Z",
+                "rule_version": "1.0-demo",
+                "trust_note": "Demo ruleset: simplified rural adult residency check; official job card issuance requires Gram Panchayat registration and willingness for unskilled manual work.",
                 "rules": [
                     {"field_name": "rural_urban", "operator": "==", "field_value": "Rural", "is_mandatory": True, "raw_text": "Must be resident of a rural area"},
                     {"field_name": "age", "operator": ">=", "field_value": "18", "is_mandatory": True, "raw_text": "Adult age 18 years or above"}
@@ -348,6 +377,11 @@ class MockSchemeProvider(BaseSchemeProvider):
                 "application_url": "https://pmaymis.gov.in",
                 "application_method": "Online",
                 "status": "Active",
+                "verification_status": "needs_review",
+                "is_demo_data": True,
+                "last_checked_date": "2026-12-08T00:00:00Z",
+                "rule_version": "1.0-demo",
+                "trust_note": "Demo ruleset: combines PMAY-U/G with a single ₹6L threshold; official PMAY-U and PMAY-G have distinct EWS/LIG income slabs and SECC housing deprivation criteria.",
                 "rules": [
                     {"field_name": "annual_household_income", "operator": "<=", "field_value": "600000", "is_mandatory": True, "raw_text": "Annual household income below ₹6 Lakhs"},
                     {"field_name": "housing_status", "operator": "IN", "field_value": "Rented,Homeless,Other,Kutcha House", "is_mandatory": True, "raw_text": "Family does not own a pucca house in India"}

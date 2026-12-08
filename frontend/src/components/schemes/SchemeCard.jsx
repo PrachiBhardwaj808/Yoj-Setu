@@ -21,11 +21,22 @@ export default function SchemeCard({ scheme }) {
                 <span className="inline-block bg-blue-50 text-blue-800 text-xs font-medium px-3 py-1 rounded-md">
                     {scheme.category || "General"}
                 </span>
-                {scheme.status && (
-                    <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                        {scheme.status}
-                    </span>
-                )}
+                <div className="flex items-center gap-1.5">
+                    {(scheme.is_demo_data || scheme.verification_status !== "verified") ? (
+                        <span className="text-[10px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">
+                            Demo · Review
+                        </span>
+                    ) : (
+                        <span className="text-[10px] font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">
+                            Verified
+                        </span>
+                    )}
+                    {scheme.status && (
+                        <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                            {scheme.status}
+                        </span>
+                    )}
+                </div>
             </div>
 
             <h3 className="font-semibold text-base mt-3 mb-1 text-[#0F1B3D] group-hover:text-blue-600 transition-colors">

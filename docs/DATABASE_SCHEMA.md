@@ -94,10 +94,15 @@ Catalog of Central & State welfare schemes.
 | `application_url` | `VARCHAR(500)` | — | `NULL` |
 | `application_method` | `VARCHAR(50)` | `NOT NULL` | `'Online'` |
 | `status` | `VARCHAR(50)` | `NOT NULL` | `'Active'` |
+| `verification_status` | `VARCHAR(50)` | `NOT NULL` | `'unverified'` |
+| `is_demo_data` | `BOOLEAN` | `NOT NULL` | `TRUE` |
+| `last_checked_date` | `TIMESTAMPTZ` | — | `NULL` |
+| `rule_version` | `VARCHAR(50)` | `NOT NULL` | `'1.0-demo'` |
+| `trust_note` | `TEXT` | — | `NULL` |
 | `last_updated` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` |
 
-- **Indexes:** `idx_schemes_category`, `idx_schemes_state`, `idx_schemes_status`.
+- **Indexes:** `idx_schemes_category`, `idx_schemes_state`, `idx_schemes_status`, `idx_schemes_verification_status`.
 
 ---
 
@@ -149,18 +154,18 @@ Supporting documents required or optional for each scheme.
 | `block` | `VARCHAR(100)` | — | `NULL` |
 | `village_city` | `VARCHAR(100)` | — | `NULL` |
 | `pincode` | `VARCHAR(20)` | — | `NULL` |
-| `rural_urban` | `VARCHAR(20)` | `NOT NULL` | `'Rural'` |
-| `annual_income` | `NUMERIC(15, 2)` | `NOT NULL CHECK (annual_income >= 0)` | `0.00` |
+| `rural_urban` | `VARCHAR(20)` | Nullable (updated in migration 003) | `NULL` |
+| `annual_income` | `NUMERIC(15, 2)` | `CHECK (annual_income IS NULL OR annual_income >= 0)` | `NULL` |
 | `occupation` | `VARCHAR(100)` | — | `NULL` |
 | `education` | `VARCHAR(100)` | — | `NULL` |
-| `social_category` | `VARCHAR(50)` | `NOT NULL` | `'General'` |
+| `social_category` | `VARCHAR(50)` | Nullable (updated in migration 003) | `NULL` |
 | `marital_status` | `VARCHAR(50)` | — | `NULL` |
-| `family_size` | `INTEGER` | `NOT NULL CHECK (family_size >= 1)` | `1` |
-| `children_count` | `INTEGER` | `NOT NULL CHECK (children_count >= 0)` | `0` |
-| `disability_status` | `VARCHAR(20)` | `NOT NULL` | `'No'` |
+| `family_size` | `INTEGER` | `CHECK (family_size IS NULL OR family_size >= 1)` | `NULL` |
+| `children_count` | `INTEGER` | `CHECK (children_count IS NULL OR children_count >= 0)` | `NULL` |
+| `disability_status` | `VARCHAR(20)` | Nullable (updated in migration 003) | `NULL` |
 | `disability_percentage` | `DOUBLE PRECISION` | `CHECK (0..100 or NULL)` | `NULL` |
-| `bpl_status` | `VARCHAR(20)` | `NOT NULL` | `'No'` |
-| `minority_status` | `VARCHAR(20)` | `NOT NULL` | `'No'` |
+| `bpl_status` | `VARCHAR(20)` | Nullable (updated in migration 003) | `NULL` |
+| `minority_status` | `VARCHAR(20)` | Nullable (updated in migration 003) | `NULL` |
 | `housing_status` | `VARCHAR(50)` | — | `NULL` |
 | `raw_details` | `JSONB` | Extended onboarding/document flags | `NULL` |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` |

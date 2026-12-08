@@ -183,8 +183,8 @@ def verify_otp(phone: str, submitted_otp: str, purpose: str = "REGISTER") -> dic
     if now_utc > expires_at_utc:
         raise ValueError("This OTP has expired. Request a new code.")
 
-    expected_hash = _hash_otp(formatted_phone, submitted_otp)
-    if record["otp_hash"] != expected_hash:
+    expected_hash = _hash_otp(formatted_phone, (submitted_otp or "").strip())
+    if not secrets.compare_digest(record["otp_hash"], expected_hash):
         otp_dao.increment_attempts(record["id"])
         remaining_attempts = OTP_MAX_ATTEMPTS - (record["attempts"] + 1)
         if remaining_attempts <= 0:

@@ -3,8 +3,11 @@
 # Health-check router for Yojsetu (service and PostgreSQL connectivity).
 # Mounted under /api and root in main.py -> exposes /api/ping, /ping, /api/health/db, /health/db.
 
+import logging
 from fastapi import APIRouter, HTTPException, status
 from app.db import ping_db, get_active_engine
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Health"])
 
@@ -27,8 +30,9 @@ def health_db():
             "status": "healthy" if ok else "unhealthy",
             "engine": get_active_engine(),
         }
-    except Exception as exc:
+    except Exception:
+        logger.exception("PostgreSQL health check failed")
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"PostgreSQL health check failed: {exc}",
+            detail="Database connectivity check failed.",
         )

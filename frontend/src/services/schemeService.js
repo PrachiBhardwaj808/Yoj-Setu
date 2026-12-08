@@ -45,12 +45,21 @@ export const getSchemeById = async (id) => {
   return matchedScheme;
 };
 
-export const getSchemeRecommendations = async (userProfile, userDocuments = [], category = null) => {
+export const getSchemeRecommendations = async (
+  userProfile,
+  userDocuments = [],
+  category = null,
+  options = {}
+) => {
   const res = await api.post('/schemes/recommend', {
     user_profile: userProfile,
     user_documents: userDocuments,
     category: category,
-    limit: 20,
+    status_filter: options.statusFilter ?? null,
+    sort_by: options.sortBy ?? 'priority',
+    sort_order: options.sortOrder ?? 'ASC',
+    limit: options.limit ?? 20,
+    offset: options.offset ?? 0,
   });
   if (res?.data && Array.isArray(res.data.recommendations)) {
     return res.data;

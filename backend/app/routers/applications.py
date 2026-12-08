@@ -3,11 +3,14 @@
 # Production API Router for Scheme Application Tracking (PostgreSQL / Supabase).
 # Scoped strictly to the authenticated user for data isolation.
 
+import logging
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from typing import Optional, Dict, Any, List
 from app.services import auth_service
 from app.dao import application_dao
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/applications", tags=["Applications"])
 
@@ -27,7 +30,6 @@ class CreateApplicationRequest(BaseModel):
     status: Optional[str] = "planning"
     metadata: Optional[Dict[str, Any]] = None
     scheme_id: Optional[int] = None
-    application_id: Optional[str] = None
 
 
 class UpdateApplicationStatusRequest(BaseModel):
@@ -52,8 +54,9 @@ def list_my_applications(
             limit=limit,
             offset=offset,
         )
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to load applications: {exc}")
+    except Exception:
+        logger.exception("Failed to load applications for user_id=%s", current_user.get("id"))
+        raise HTTPException(status_code=500, detail="Failed to load applications.")
 
 
 @router.get("/summary")
@@ -61,8 +64,9 @@ def get_my_application_summary(current_user: dict = Depends(auth_service.get_cur
     """Returns SQL aggregate counts for the authenticated user's tracked applications."""
     try:
         return application_dao.get_application_summary(current_user["id"])
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to compute application summary: {exc}")
+    except Exception:
+        logger.exception("Failed to compute application summary for user_id=%s", current_user.get("id"))
+        raise HTTPException(status_code=500, detail="Failed to compute application summary.")
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -77,6 +81,8 @@ def create_application(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Unsupported status '{target_status}'. Allowed: {sorted(VALID_STATUSES)}",
         )
+    if not req.external_scheme_id or not req.external_scheme_id.strip():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="external_scheme_id is required.")
     try:
         return application_dao.create_application(
             user_id=current_user["id"],
@@ -84,10 +90,10 @@ def create_application(
             status=target_status,
             metadata=req.metadata,
             scheme_id=req.scheme_id,
-            application_id=req.application_id,
         )
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to create application: {exc}")
+    except Exception:
+        logger.exception("Failed to create application for user_id=%s", current_user.get("id"))
+        raise HTTPException(status_code=500, detail="Failed to create application.")
 
 
 @router.get("/{application_id}")

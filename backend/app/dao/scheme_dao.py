@@ -1,6 +1,7 @@
 # app/dao/scheme_dao.py
 #
 # Raw SQL operations for schemes, scheme_rules, and scheme_documents (PostgreSQL / Supabase).
+# Supports both pre-003 and post-003 schemas without breaking existing queries.
 
 from typing import Optional, List, Dict, Any
 from app.db import get_connection, db_transaction
@@ -13,6 +14,23 @@ ALLOWED_SORT_COLUMNS = {
     "last_updated": "last_updated",
     "created_at": "created_at",
 }
+
+DEMO_TRUST_NOTES = {
+    "SCH-PM-KISAN-001": "Demo ruleset: simplified occupation/income check; verify official landholding & exclusion rules on pmkisan.gov.in.",
+    "SCH-AYUSHMAN-002": "Demo ruleset: approximate income cap; official PM-JAY eligibility uses SECC 2011 and state criteria.",
+    "SCH-SURYA-GHAR-003": "Demo ruleset: simplified housing check; verify roof ownership and domestic connection rules on pmsuryaghar.gov.in.",
+    "SCH-POST-MATRIC-004": "Demo ruleset: simplified age/income cap; verify category & institution enrollment rules on scholarships.gov.in.",
+    "SCH-MGNREGA-005": "Demo ruleset: simplified rural adult residency check; job card registration is handled via Gram Panchayat.",
+    "SCH-PMAY-006": "Demo ruleset: simplified combined threshold; official PMAY-U/G schemes have separate EWS/LIG and SECC rules.",
+}
+
+
+def _is_missing_trust_column_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return any(
+        col in msg
+        for col in ("verification_status", "is_demo_data", "last_checked_date", "rule_version", "trust_note")
+    ) and ("does not exist" in msg or "undefined column" in msg)
 
 
 def insert_scheme(
@@ -29,36 +47,54 @@ def insert_scheme(
     application_url: str = "https://pmkisan.gov.in",
     application_method: str = "Online",
     status: str = "Active",
+    verification_status: str = "unverified",
+    is_demo_data: bool = True,
+    last_checked_date: Optional[str] = None,
+    rule_version: str = "1.0-demo",
+    trust_note: Optional[str] = None,
 ) -> int:
     """Inserts a new scheme record and returns its PostgreSQL primary key ID."""
     with get_connection() as conn:
         cursor = conn.cursor(dictionary=True)
-        sql = """
-            INSERT INTO schemes (
-                external_scheme_id, name, description, benefits, category,
-                government_level, state, department, source_url, source_name,
-                application_url, application_method, status
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            RETURNING id
-        """
-        cursor.execute(
-            sql,
-            (
-                external_scheme_id,
-                name,
-                description,
-                benefits,
-                category,
-                government_level,
-                state,
-                department,
-                source_url,
-                source_name,
-                application_url,
-                application_method,
-                status,
-            ),
-        )
+        try:
+            sql = """
+                INSERT INTO schemes (
+                    external_scheme_id, name, description, benefits, category,
+                    government_level, state, department, source_url, source_name,
+                    application_url, application_method, status,
+                    verification_status, is_demo_data, last_checked_date, rule_version, trust_note
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id
+            """
+            cursor.execute(
+                sql,
+                (
+                    external_scheme_id, name, description, benefits, category,
+                    government_level, state, department, source_url, source_name,
+                    application_url, application_method, status,
+                    verification_status, is_demo_data, last_checked_date, rule_version, trust_note,
+                ),
+            )
+        except Exception as exc:
+            if not _is_missing_trust_column_error(exc):
+                raise
+            conn.rollback()
+            sql_legacy = """
+                INSERT INTO schemes (
+                    external_scheme_id, name, description, benefits, category,
+                    government_level, state, department, source_url, source_name,
+                    application_url, application_method, status
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id
+            """
+            cursor.execute(
+                sql_legacy,
+                (
+                    external_scheme_id, name, description, benefits, category,
+                    government_level, state, department, source_url, source_name,
+                    application_url, application_method, status,
+                ),
+            )
         row = cursor.fetchone()
         conn.commit()
         return row["id"]
@@ -72,6 +108,17 @@ def _normalize_row(row: dict | None) -> dict | None:
         row["title"] = row.get("name", "")
     if "benefitAmount" not in row or not row["benefitAmount"]:
         row["benefitAmount"] = row.get("benefits", "")
+    ext_id = row.get("external_scheme_id", "")
+    if "verification_status" not in row or not row["verification_status"]:
+        row["verification_status"] = "needs_review" if ext_id in DEMO_TRUST_NOTES else "unverified"
+    if "is_demo_data" not in row or row["is_demo_data"] is None:
+        row["is_demo_data"] = True
+    if "rule_version" not in row or not row["rule_version"]:
+        row["rule_version"] = "1.0-demo"
+    if ("trust_note" not in row or not row["trust_note"]) and ext_id in DEMO_TRUST_NOTES:
+        row["trust_note"] = DEMO_TRUST_NOTES[ext_id]
+    if row.get("last_checked_date") is not None:
+        row["last_checked_date"] = str(row["last_checked_date"])
     return row
 
 
@@ -177,7 +224,6 @@ def get_scheme_rules(scheme_id: int) -> List[dict]:
         return cursor.fetchall()
 
 
-# Alias for backwards compatibility
 get_rules_for_scheme = get_scheme_rules
 
 
@@ -228,7 +274,6 @@ def get_scheme_documents(scheme_id: int) -> List[dict]:
         return cursor.fetchall()
 
 
-# Alias for backwards compatibility
 get_documents_for_scheme = get_scheme_documents
 
 
@@ -264,36 +309,58 @@ def update_scheme(
     application_url: str = "https://pmkisan.gov.in",
     application_method: str = "Online",
     status: str = "Active",
+    verification_status: str = "unverified",
+    is_demo_data: bool = True,
+    last_checked_date: Optional[str] = None,
+    rule_version: str = "1.0-demo",
+    trust_note: Optional[str] = None,
 ) -> bool:
     """Updates an existing scheme by ID, preserving foreign key relationships and application references."""
     with get_connection() as conn:
         cursor = conn.cursor(dictionary=True)
-        sql = """
-            UPDATE schemes SET
-                name = %s, description = %s, benefits = %s, category = %s,
-                government_level = %s, state = %s, department = %s,
-                source_url = %s, source_name = %s, application_url = %s,
-                application_method = %s, status = %s, last_updated = NOW()
-            WHERE id = %s
-        """
-        cursor.execute(
-            sql,
-            (
-                name,
-                description,
-                benefits,
-                category,
-                government_level,
-                state,
-                department,
-                source_url,
-                source_name,
-                application_url,
-                application_method,
-                status,
-                scheme_id,
-            ),
-        )
+        try:
+            sql = """
+                UPDATE schemes SET
+                    name = %s, description = %s, benefits = %s, category = %s,
+                    government_level = %s, state = %s, department = %s,
+                    source_url = %s, source_name = %s, application_url = %s,
+                    application_method = %s, status = %s,
+                    verification_status = %s, is_demo_data = %s, last_checked_date = %s,
+                    rule_version = %s, trust_note = %s, last_updated = NOW()
+                WHERE id = %s
+            """
+            cursor.execute(
+                sql,
+                (
+                    name, description, benefits, category,
+                    government_level, state, department,
+                    source_url, source_name, application_url,
+                    application_method, status,
+                    verification_status, is_demo_data, last_checked_date,
+                    rule_version, trust_note, scheme_id,
+                ),
+            )
+        except Exception as exc:
+            if not _is_missing_trust_column_error(exc):
+                raise
+            conn.rollback()
+            sql_legacy = """
+                UPDATE schemes SET
+                    name = %s, description = %s, benefits = %s, category = %s,
+                    government_level = %s, state = %s, department = %s,
+                    source_url = %s, source_name = %s, application_url = %s,
+                    application_method = %s, status = %s, last_updated = NOW()
+                WHERE id = %s
+            """
+            cursor.execute(
+                sql_legacy,
+                (
+                    name, description, benefits, category,
+                    government_level, state, department,
+                    source_url, source_name, application_url,
+                    application_method, status, scheme_id,
+                ),
+            )
         conn.commit()
         return cursor.rowcount > 0
 
@@ -343,50 +410,107 @@ def sync_scheme_documents(scheme_id: int, documents: List[dict]) -> None:
 def upsert_scheme_with_details(scheme_data: Dict[str, Any]) -> int:
     """
     Atomically upserts a scheme and synchronizes its rules and required documents
-    inside a single PostgreSQL transaction.
+    inside a single PostgreSQL transaction. Backward-compatible with pre-003 schema.
     """
     ext_id = scheme_data["external_scheme_id"]
     with db_transaction() as conn:
         cursor = conn.cursor(dictionary=True)
-        cursor.execute(
-            """
-            INSERT INTO schemes (
-                external_scheme_id, name, description, benefits, category,
-                government_level, state, department, source_url, source_name,
-                application_url, application_method, status, last_updated
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
-            ON CONFLICT (external_scheme_id) DO UPDATE SET
-                name = EXCLUDED.name,
-                description = EXCLUDED.description,
-                benefits = EXCLUDED.benefits,
-                category = EXCLUDED.category,
-                government_level = EXCLUDED.government_level,
-                state = EXCLUDED.state,
-                department = EXCLUDED.department,
-                source_url = EXCLUDED.source_url,
-                source_name = EXCLUDED.source_name,
-                application_url = EXCLUDED.application_url,
-                application_method = EXCLUDED.application_method,
-                status = EXCLUDED.status,
-                last_updated = NOW()
-            RETURNING id
-            """,
-            (
-                ext_id,
-                scheme_data["name"],
-                scheme_data["description"],
-                scheme_data["benefits"],
-                scheme_data["category"],
-                scheme_data.get("government_level", "Central"),
-                scheme_data.get("state", "All India"),
-                scheme_data.get("department", "Government Department"),
-                scheme_data.get("source_url", "https://myscheme.gov.in"),
-                scheme_data.get("source_name", "MyScheme Portal"),
-                scheme_data.get("application_url", "https://myscheme.gov.in"),
-                scheme_data.get("application_method", "Online"),
-                scheme_data.get("status", "Active"),
-            ),
-        )
+        try:
+            cursor.execute(
+                """
+                INSERT INTO schemes (
+                    external_scheme_id, name, description, benefits, category,
+                    government_level, state, department, source_url, source_name,
+                    application_url, application_method, status,
+                    verification_status, is_demo_data, last_checked_date, rule_version, trust_note,
+                    last_updated
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                ON CONFLICT (external_scheme_id) DO UPDATE SET
+                    name = EXCLUDED.name,
+                    description = EXCLUDED.description,
+                    benefits = EXCLUDED.benefits,
+                    category = EXCLUDED.category,
+                    government_level = EXCLUDED.government_level,
+                    state = EXCLUDED.state,
+                    department = EXCLUDED.department,
+                    source_url = EXCLUDED.source_url,
+                    source_name = EXCLUDED.source_name,
+                    application_url = EXCLUDED.application_url,
+                    application_method = EXCLUDED.application_method,
+                    status = EXCLUDED.status,
+                    verification_status = EXCLUDED.verification_status,
+                    is_demo_data = EXCLUDED.is_demo_data,
+                    last_checked_date = EXCLUDED.last_checked_date,
+                    rule_version = EXCLUDED.rule_version,
+                    trust_note = EXCLUDED.trust_note,
+                    last_updated = NOW()
+                RETURNING id
+                """,
+                (
+                    ext_id,
+                    scheme_data["name"],
+                    scheme_data["description"],
+                    scheme_data["benefits"],
+                    scheme_data["category"],
+                    scheme_data.get("government_level", "Central"),
+                    scheme_data.get("state", "All India"),
+                    scheme_data.get("department", "Government Department"),
+                    scheme_data.get("source_url", "https://myscheme.gov.in"),
+                    scheme_data.get("source_name", "MyScheme Portal"),
+                    scheme_data.get("application_url", "https://myscheme.gov.in"),
+                    scheme_data.get("application_method", "Online"),
+                    scheme_data.get("status", "Active"),
+                    scheme_data.get("verification_status", "unverified"),
+                    bool(scheme_data.get("is_demo_data", True)),
+                    scheme_data.get("last_checked_date"),
+                    scheme_data.get("rule_version", "1.0-demo"),
+                    scheme_data.get("trust_note"),
+                ),
+            )
+        except Exception as exc:
+            if not _is_missing_trust_column_error(exc):
+                raise
+            conn.rollback()
+            cursor.execute(
+                """
+                INSERT INTO schemes (
+                    external_scheme_id, name, description, benefits, category,
+                    government_level, state, department, source_url, source_name,
+                    application_url, application_method, status, last_updated
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                ON CONFLICT (external_scheme_id) DO UPDATE SET
+                    name = EXCLUDED.name,
+                    description = EXCLUDED.description,
+                    benefits = EXCLUDED.benefits,
+                    category = EXCLUDED.category,
+                    government_level = EXCLUDED.government_level,
+                    state = EXCLUDED.state,
+                    department = EXCLUDED.department,
+                    source_url = EXCLUDED.source_url,
+                    source_name = EXCLUDED.source_name,
+                    application_url = EXCLUDED.application_url,
+                    application_method = EXCLUDED.application_method,
+                    status = EXCLUDED.status,
+                    last_updated = NOW()
+                RETURNING id
+                """,
+                (
+                    ext_id,
+                    scheme_data["name"],
+                    scheme_data["description"],
+                    scheme_data["benefits"],
+                    scheme_data["category"],
+                    scheme_data.get("government_level", "Central"),
+                    scheme_data.get("state", "All India"),
+                    scheme_data.get("department", "Government Department"),
+                    scheme_data.get("source_url", "https://myscheme.gov.in"),
+                    scheme_data.get("source_name", "MyScheme Portal"),
+                    scheme_data.get("application_url", "https://myscheme.gov.in"),
+                    scheme_data.get("application_method", "Online"),
+                    scheme_data.get("status", "Active"),
+                ),
+            )
+
         scheme_id = cursor.fetchone()["id"]
 
         rules = scheme_data.get("rules")
@@ -438,18 +562,45 @@ def delete_scheme(scheme_id: int) -> bool:
 
 
 def get_scheme_stats() -> Dict[str, Any]:
-    """Returns SQL aggregate counts across schemes, categories, rules, and documents."""
+    """Returns SQL aggregate counts across schemes, categories, and verification statuses."""
     with get_connection() as conn:
         cursor = conn.cursor(dictionary=True)
-        cursor.execute(
-            """
-            SELECT
-                COUNT(*) AS total_schemes,
-                COUNT(*) FILTER (WHERE status = 'Active') AS active_schemes
-            FROM schemes
-            """
-        )
-        totals = cursor.fetchone() or {"total_schemes": 0, "active_schemes": 0}
+        try:
+            cursor.execute(
+                """
+                SELECT
+                    COUNT(*) AS total_schemes,
+                    COUNT(*) FILTER (WHERE status = 'Active') AS active_schemes,
+                    COUNT(*) FILTER (WHERE verification_status = 'verified' AND is_demo_data = FALSE) AS verified_schemes,
+                    COUNT(*) FILTER (WHERE is_demo_data = TRUE OR verification_status != 'verified') AS unverified_or_demo_schemes
+                FROM schemes
+                """
+            )
+            totals = cursor.fetchone() or {
+                "total_schemes": 0,
+                "active_schemes": 0,
+                "verified_schemes": 0,
+                "unverified_or_demo_schemes": 0,
+            }
+        except Exception as exc:
+            if not _is_missing_trust_column_error(exc):
+                raise
+            conn.rollback()
+            cursor.execute(
+                """
+                SELECT
+                    COUNT(*) AS total_schemes,
+                    COUNT(*) FILTER (WHERE status = 'Active') AS active_schemes
+                FROM schemes
+                """
+            )
+            row = cursor.fetchone() or {"total_schemes": 0, "active_schemes": 0}
+            totals = {
+                "total_schemes": row["total_schemes"],
+                "active_schemes": row["active_schemes"],
+                "verified_schemes": 0,
+                "unverified_or_demo_schemes": row["total_schemes"],
+            }
 
         cursor.execute(
             """
@@ -465,5 +616,7 @@ def get_scheme_stats() -> Dict[str, Any]:
         return {
             "total_schemes": int(totals["total_schemes"]),
             "active_schemes": int(totals["active_schemes"]),
+            "verified_schemes": int(totals.get("verified_schemes", 0)),
+            "unverified_or_demo_schemes": int(totals.get("unverified_or_demo_schemes", 0)),
             "by_category": by_category,
         }
