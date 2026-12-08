@@ -11,7 +11,15 @@ from app.dao import application_dao
 
 router = APIRouter(prefix="/applications", tags=["Applications"])
 
-VALID_STATUSES = {"planning", "applied_by_user"}
+VALID_STATUSES = {
+    "planning",
+    "interested",
+    "checking_eligibility",
+    "preparing_documents",
+    "ready_to_apply",
+    "applied_by_user",
+    "completed",
+}
 
 
 class CreateApplicationRequest(BaseModel):

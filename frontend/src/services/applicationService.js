@@ -14,7 +14,15 @@ import { findSchemeByReference } from '../utils/schemeUtils.js';
 
 export { APPLICATIONS_UPDATED_EVENT };
 
-export const TRACKING_STATUSES = Object.freeze(['planning', 'applied_by_user']);
+export const TRACKING_STATUSES = Object.freeze([
+  'planning',
+  'interested',
+  'checking_eligibility',
+  'preparing_documents',
+  'ready_to_apply',
+  'applied_by_user',
+  'completed',
+]);
 
 function requireAuthenticatedUser(userId) {
   const ownerId = userId ?? getCurrentUserId();

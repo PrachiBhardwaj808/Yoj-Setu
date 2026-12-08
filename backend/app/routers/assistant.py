@@ -5,8 +5,10 @@
 # LlamaIndex RAG retrieval, and grounded Google Gemini responses.
 
 import logging
+import time
+from collections import defaultdict, deque
 from typing import Optional, Dict, Any, List
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
@@ -17,6 +19,21 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/assistant", tags=["Assistant"])
 _optional_bearer = HTTPBearer(auto_error=False)
+_rate_buckets: Dict[str, deque] = defaultdict(deque)
+RATE_LIMIT_PER_MINUTE = 30
+
+
+def _enforce_rate_limit(key: str) -> None:
+    now = time.monotonic()
+    bucket = _rate_buckets[key]
+    while bucket and (now - bucket[0]) > 60.0:
+        bucket.popleft()
+    if len(bucket) >= RATE_LIMIT_PER_MINUTE:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many assistant requests. Please wait a moment before trying again.",
+        )
+    bucket.append(now)
 
 
 class ChatMessageRequest(BaseModel):
@@ -46,6 +63,7 @@ def _resolve_optional_user(
 @router.post("/chat")
 def assistant_chat(
     req: ChatMessageRequest,
+    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(_optional_bearer),
 ):
     """
@@ -59,6 +77,8 @@ def assistant_chat(
 
     auth_user = _resolve_optional_user(credentials)
     user_id = auth_user["id"] if auth_user else None
+    client_host = request.client.host if request.client else "unknown"
+    _enforce_rate_limit(f"user:{user_id}" if user_id is not None else f"ip:{client_host}")
 
     effective_profile = req.user_profile
     if effective_profile is None and user_id is not None:

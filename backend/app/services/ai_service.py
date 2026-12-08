@@ -492,6 +492,15 @@ class GeminiAIProvider(BaseAIProvider):
         if not reply_text:
             raise RuntimeError("Gemini returned an empty response.")
 
+        usage = getattr(response, "usage_metadata", None)
+        if usage is not None:
+            logger.info(
+                "[gemini] model=%s prompt_tokens=%s output_tokens=%s",
+                self.model_name,
+                getattr(usage, "prompt_token_count", None),
+                getattr(usage, "candidates_token_count", None),
+            )
+
         schemes_list = retrieved_schemes or []
         return {
             "reply": reply_text,
